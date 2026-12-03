@@ -198,6 +198,8 @@ the default, and a definition's `storage:` overrides it:
 
 Server config lives in a TOML file (`cms.example.toml` / `cms.postgres.toml`), pointed to via `CMS_CONFIG_PATH`. Content types, workflows, roles and globals are defined under `content-types/`, `workflows/`, `roles/` and `globals/` respectively.
 
+OpenTelemetry export (traces, metrics and logs over OTLP/HTTP) is off by default; see [docs/telemetry.md](docs/telemetry.md).
+
 ## License
 
 AGPL-3.0-only.

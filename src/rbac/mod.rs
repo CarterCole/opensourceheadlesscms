@@ -197,6 +197,7 @@ mod tests {
                 security: Default::default(),
                 oidc: None,
                 globals: Default::default(),
+                telemetry: Default::default(),
             },
             content_types: HashMap::new(),
             workflows: HashMap::new(),

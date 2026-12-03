@@ -13,7 +13,7 @@ pub use role::{ContentPermissions, FieldPermission, RoleConfig};
 pub use server::{
     CacheConfig, ConfigDirs, DatabaseConfig, DatabaseDriver, FlatfileConfig, FlatfileFormat,
     GlobalsServerConfig, MediaConfig, OidcConfig, RateLimitConfig, SecurityConfig, ServerConfig,
-    WebhookConfig,
+    TelemetryConfig, WebhookConfig,
 };
 pub use watcher::ConfigWatcher;
 pub use workflow::{Transition, WorkflowConfig};

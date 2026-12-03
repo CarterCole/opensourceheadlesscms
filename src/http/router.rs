@@ -36,6 +36,7 @@ use crate::http::{
         RestState,
     },
     subscriptions::{graphql_ws_handler, GraphQLWsState},
+    telemetry::otel_http_middleware,
 };
 
 pub struct RouterConfig {
@@ -224,4 +225,7 @@ pub fn build_router(cfg: RouterConfig) -> Router {
             HeaderValue::from_static("no-referrer"),
         ))
         .layer(TraceLayer::new_for_http())
+        // Outermost, so the server span covers rate limiting and auth (and their DB
+        // lookups). `Router::layer` runs after routing, so the matched route is known.
+        .layer(middleware::from_fn(otel_http_middleware))
 }

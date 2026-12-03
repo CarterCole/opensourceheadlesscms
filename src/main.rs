@@ -2,16 +2,18 @@ use argon2::{password_hash::SaltString, Argon2, PasswordHasher};
 use chrono::Utc;
 use opensourceheadlesscms::cache::{MokaCache, TwoLayerCache};
 use opensourceheadlesscms::config::{ConfigLoader, DatabaseDriver};
+use opensourceheadlesscms::core::error::error_chain;
 use opensourceheadlesscms::core::Pagination;
 use opensourceheadlesscms::db::{PostgresStore, SqliteStore};
 use opensourceheadlesscms::http::{build_router, router::RouterConfig};
 use opensourceheadlesscms::rbac::RbacEngine;
-use opensourceheadlesscms::schema::{build_schema, SchemaContext};
+use opensourceheadlesscms::schema::{build_schema, build_schema_with, SchemaContext};
+use opensourceheadlesscms::telemetry;
+use std::future::IntoFuture;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
-use tracing::{error, info, warn};
-use tracing_subscriber::EnvFilter;
+use tracing::{error, info, warn, Instrument};
 
 /// The placeholder shipped in the example configs. Anyone can read it in the
 /// public repository, so it must never be accepted as a real signing key.
@@ -75,16 +77,26 @@ async fn main() -> anyhow::Result<()> {
         return print_schema().await;
     }
 
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env().add_directive("cms=info".parse()?))
-        .init();
-
     let config_path = std::env::var("CMS_CONFIG_PATH").unwrap_or_else(|_| "cms.toml".to_string());
 
+    // Which global subscriber to install depends on `[telemetry]`, so the config is loaded
+    // under a temporary stdout-only one (the same log output as always).
     let loader = ConfigLoader::new(&config_path);
-    let mut config = loader
-        .load()
+    let early_log = tracing_subscriber::fmt()
+        .with_env_filter(telemetry::stdout_filter()?)
+        .finish();
+    let mut config = tracing::subscriber::with_default(early_log, || loader.load())
         .map_err(|e| anyhow::anyhow!("config load failed: {e}"))?;
+
+    telemetry::apply_env(&mut config.server.telemetry, |k| std::env::var(k).ok());
+    let otel = telemetry::init(&config.server.telemetry)?;
+    if otel.is_some() {
+        let t = &config.server.telemetry;
+        info!(
+            "telemetry: exporting traces, metrics and logs to {} as {}",
+            t.otlp_endpoint, t.service_name
+        );
+    }
 
     if let Ok(secret) = std::env::var("CMS_JWT_SECRET") {
         config.server.jwt_secret = secret;
@@ -178,8 +190,8 @@ async fn main() -> anyhow::Result<()> {
     )
     .with_globals(Arc::new(globals));
 
-    let schema =
-        build_schema(&config, ctx_template.clone()).map_err(|e| anyhow::anyhow!("schema: {e}"))?;
+    let schema = build_schema_with(&config, ctx_template.clone(), otel.is_some())
+        .map_err(|e| anyhow::anyhow!("schema: {e}"))?;
     info!("graphql schema built");
 
     // Scheduled publishing background task
@@ -189,22 +201,13 @@ async fn main() -> anyhow::Result<()> {
         let mut interval = tokio::time::interval(Duration::from_secs(60));
         loop {
             interval.tick().await;
-            match sched_store.list_scheduled_due(Utc::now()).await {
-                Ok(items) => {
-                    for item in items {
-                        if let Err(e) = sched_store
-                            .transition(&item.content_type, &item.id, "published", "scheduler")
-                            .await
-                        {
-                            error!("auto-publish failed {}/{}: {e}", item.content_type, item.id);
-                        } else {
-                            info!("auto-published {}/{}", item.content_type, item.id);
-                            sched_cache.invalidate_prefix(&item.content_type).await;
-                        }
-                    }
-                }
-                Err(e) => error!("scheduler query: {e}"),
-            }
+            // One trace per run, so a run's DB calls are grouped (exported only).
+            publish_due(&sched_store, &sched_cache)
+                .instrument(tracing::info_span!(
+                    target: "cms_otel::job",
+                    "scheduler.publish_due"
+                ))
+                .await;
         }
     });
 
@@ -232,12 +235,85 @@ async fn main() -> anyhow::Result<()> {
     }
 
     // ConnectInfo gives the rate limiter the real peer address.
-    axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .await?;
+    let app = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let Some(otel) = otel else {
+        axum::serve(listener, app).await?;
+        return Ok(());
+    };
+
+    // With telemetry on, stop on SIGINT/SIGTERM and flush the exporters on the way out.
+    // Open connections (GraphQL subscriptions) get a few seconds to finish.
+    let (stopping_tx, mut stopping_rx) = tokio::sync::watch::channel(false);
+    let server = axum::serve(listener, app).with_graceful_shutdown(async move {
+        shutdown_signal().await;
+        info!("shutting down");
+        let _ = stopping_tx.send(true);
+    });
+    let drain_deadline = async move {
+        let _ = stopping_rx.wait_for(|stopping| *stopping).await;
+        tokio::time::sleep(SHUTDOWN_GRACE).await;
+    };
+    let served = tokio::select! {
+        res = server.into_future() => res,
+        _ = drain_deadline => {
+            warn!("connections still open after {SHUTDOWN_GRACE:?}; exiting anyway");
+            Ok(())
+        }
+    };
+    if let Err(e) = &served {
+        error!("server: {}", error_chain(e));
+    }
+    tokio::task::spawn_blocking(move || otel.shutdown()).await?;
+    served?;
     Ok(())
+}
+
+/// How long open connections may take to finish once a shutdown signal arrives.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
+
+/// Resolves on Ctrl-C, or SIGTERM (`docker stop`, systemd) on Unix.
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+}
+
+/// Publishes the scheduled items that are due.
+async fn publish_due(
+    store: &Arc<dyn opensourceheadlesscms::core::ContentStore>,
+    cache: &Arc<dyn opensourceheadlesscms::core::CacheLayer>,
+) {
+    match store.list_scheduled_due(Utc::now()).await {
+        Ok(items) => {
+            for item in items {
+                if let Err(e) = store
+                    .transition(&item.content_type, &item.id, "published", "scheduler")
+                    .await
+                {
+                    error!("auto-publish failed {}/{}: {e}", item.content_type, item.id);
+                } else {
+                    info!("auto-published {}/{}", item.content_type, item.id);
+                    cache.invalidate_prefix(&item.content_type).await;
+                }
+            }
+        }
+        Err(e) => error!("scheduler query: {e}"),
+    }
 }
 
 /// Prints the GraphQL schema SDL to stdout and exits, without connecting to

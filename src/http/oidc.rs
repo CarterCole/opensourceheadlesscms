@@ -31,6 +31,7 @@ use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, RwLock};
+use tracing::Instrument;
 
 use crate::config::OidcConfig;
 use crate::core::{CmsError, ContentStore};
@@ -59,8 +60,9 @@ pub enum OidcError {
 
 impl From<reqwest::Error> for OidcError {
     fn from(e: reqwest::Error) -> Self {
-        // reqwest errors can embed the request URL (and so the authorization code).
-        OidcError::Unavailable(e.without_url().to_string())
+        // reqwest errors can embed the request URL (and so the authorization code). The
+        // cause (connect refused, TLS, timeout) is in the source chain, not the message.
+        OidcError::Unavailable(crate::core::error::error_chain(&e.without_url()))
     }
 }
 
@@ -147,8 +149,29 @@ impl OidcClient {
         self.cfg.issuer.trim_end_matches('/')
     }
 
+    #[tracing::instrument(
+        target = "cms_otel::http",
+        name = "http.client.request",
+        skip_all,
+        fields(
+            otel.name = "GET",
+            otel.kind = "client",
+            http.request.method = "GET",
+            server.address = %host_of(url),
+            http.response.status_code = tracing::field::Empty,
+        )
+    )]
     async fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, OidcError> {
-        let resp = self.http.get(url).send().await?;
+        let resp = self
+            .http
+            .get(url)
+            .headers(crate::telemetry::trace_headers())
+            .send()
+            .await?;
+        tracing::Span::current().record(
+            "http.response.status_code",
+            i64::from(resp.status().as_u16()),
+        );
         if !resp.status().is_success() {
             return Err(OidcError::Unavailable(format!(
                 "GET {url}: HTTP {}",
@@ -228,6 +251,19 @@ impl OidcClient {
     /// Redeem the authorization code; returns the raw ID token.
     async fn exchange_code(&self, code: &str, verifier: &str) -> Result<String, OidcError> {
         let d = self.discovery().await?;
+        let span = tracing::info_span!(
+            target: "cms_otel::http",
+            "http.client.request",
+            otel.name = "POST",
+            otel.kind = "client",
+            http.request.method = "POST",
+            server.address = %host_of(&d.token_endpoint),
+            http.response.status_code = tracing::field::Empty,
+        );
+        self.redeem(&d, code, verifier).instrument(span).await
+    }
+
+    async fn redeem(&self, d: &Discovery, code: &str, verifier: &str) -> Result<String, OidcError> {
         let mut form = vec![
             ("grant_type", "authorization_code"),
             ("code", code),
@@ -239,7 +275,15 @@ impl OidcClient {
             Some(secret) => req = req.basic_auth(&self.cfg.client_id, Some(secret)),
             None => form.push(("client_id", self.cfg.client_id.as_str())),
         }
-        let resp = req.form(&form).send().await?;
+        let resp = req
+            .headers(crate::telemetry::trace_headers())
+            .form(&form)
+            .send()
+            .await?;
+        tracing::Span::current().record(
+            "http.response.status_code",
+            i64::from(resp.status().as_u16()),
+        );
         if !resp.status().is_success() {
             return Err(OidcError::Unavailable(format!(
                 "token endpoint: HTTP {}",
@@ -374,6 +418,14 @@ struct PendingLogin {
 
 fn state_key(jwt_secret: &str) -> String {
     format!("{jwt_secret}|oidc-state")
+}
+
+/// A URL's host, for the `server.address` attribute of outbound request spans.
+fn host_of(url: &str) -> String {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default()
 }
 
 fn random_token() -> String {

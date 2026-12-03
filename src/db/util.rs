@@ -1,3 +1,4 @@
+use crate::core::error::error_chain;
 use crate::core::{CmsError, ContentItem, ContentVersion, FieldValue, MediaItem, User};
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
@@ -30,7 +31,7 @@ pub fn row_to_content_item(
     scheduled_at: Option<&str>,
 ) -> Result<ContentItem, CmsError> {
     let fields: HashMap<String, FieldValue> = serde_json::from_str(fields_json)
-        .map_err(|e| CmsError::Storage(format!("fields deserialize: {e}")))?;
+        .map_err(|e| CmsError::Storage(format!("fields deserialize: {}", error_chain(&e))))?;
 
     Ok(ContentItem {
         id: id.to_string(),
@@ -56,7 +57,7 @@ pub fn row_to_user(
     created_at: &str,
 ) -> Result<User, CmsError> {
     let roles: Vec<String> = serde_json::from_str(roles_json)
-        .map_err(|e| CmsError::Storage(format!("roles deserialize: {e}")))?;
+        .map_err(|e| CmsError::Storage(format!("roles deserialize: {}", error_chain(&e))))?;
     Ok(User {
         id: id.to_string(),
         email: email.to_string(),
@@ -99,8 +100,9 @@ pub fn row_to_version(
     created_by: &str,
     created_at: &str,
 ) -> Result<ContentVersion, CmsError> {
-    let fields: HashMap<String, FieldValue> = serde_json::from_str(fields_json)
-        .map_err(|e| CmsError::Storage(format!("version fields deserialize: {e}")))?;
+    let fields: HashMap<String, FieldValue> = serde_json::from_str(fields_json).map_err(|e| {
+        CmsError::Storage(format!("version fields deserialize: {}", error_chain(&e)))
+    })?;
     Ok(ContentVersion {
         id: id.to_string(),
         content_id: content_id.to_string(),

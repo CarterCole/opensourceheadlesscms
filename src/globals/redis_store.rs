@@ -1,3 +1,4 @@
+use crate::core::error::error_chain;
 use async_trait::async_trait;
 use redis::aio::ConnectionManager;
 use redis::AsyncCommands;
@@ -15,7 +16,7 @@ pub struct RedisGlobalStore {
 }
 
 fn storage_err(e: redis::RedisError) -> CmsError {
-    CmsError::Storage(format!("redis: {e}"))
+    CmsError::Storage(format!("redis: {}", error_chain(&e)))
 }
 
 impl RedisGlobalStore {
@@ -35,6 +36,13 @@ impl RedisGlobalStore {
 
 #[async_trait]
 impl GlobalStore for RedisGlobalStore {
+    #[tracing::instrument(
+        target = "cms_otel::db",
+        name = "db.get",
+        skip_all,
+        err(level = "debug"),
+        fields(otel.kind = "client", db.system = "redis", db.operation = "get")
+    )]
     async fn get(&self, name: &str) -> Result<Option<StoredGlobal>> {
         let mut conn = self.conn.clone();
         let raw: Option<String> = conn.get(self.key(name)).await.map_err(storage_err)?;
@@ -42,6 +50,13 @@ impl GlobalStore for RedisGlobalStore {
             .transpose()
     }
 
+    #[tracing::instrument(
+        target = "cms_otel::db",
+        name = "db.put",
+        skip_all,
+        err(level = "debug"),
+        fields(otel.kind = "client", db.system = "redis", db.operation = "put")
+    )]
     async fn put(&self, name: &str, value: &StoredGlobal) -> Result<()> {
         let mut conn = self.conn.clone();
         let raw = serde_json::to_string(value)?;

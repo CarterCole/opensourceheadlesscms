@@ -1,3 +1,4 @@
+use crate::http::telemetry::RequestSpan;
 use crate::schema::SchemaContext;
 use async_graphql::{dynamic::Schema, http::GraphQLPlaygroundConfig, Request as GqlRequest};
 use axum::{
@@ -21,6 +22,7 @@ pub struct GqlRequestBody {
 pub async fn graphql_handler(
     State(schema): State<Schema>,
     Extension(ctx): Extension<SchemaContext>,
+    request_span: Option<Extension<RequestSpan>>,
     Json(body): Json<GqlRequestBody>,
 ) -> Response {
     // Every GraphQL operation (introspection included) requires a signed-in user;
@@ -41,6 +43,10 @@ pub async fn graphql_handler(
         req = req.operation_name(op);
     }
     req = req.data(ctx);
+    if let Some(Extension(span)) = request_span {
+        // Lets the telemetry extension tag the server span with the operation.
+        req = req.data(span);
+    }
 
     let resp = schema.execute(req).await;
     let body = serde_json::to_string(&resp).unwrap_or_default();

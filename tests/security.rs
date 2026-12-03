@@ -129,6 +129,7 @@ fn config() -> CmsConfig {
             security: Default::default(),
             oidc: None,
             globals: Default::default(),
+            telemetry: Default::default(),
         },
         content_types: HashMap::from([("article".to_string(), article)]),
         workflows: HashMap::from([("editorial".to_string(), workflow)]),

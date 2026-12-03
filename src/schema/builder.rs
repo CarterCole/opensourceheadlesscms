@@ -12,6 +12,16 @@ pub fn build_schema(
     config: &CmsConfig,
     ctx_template: SchemaContext,
 ) -> Result<Schema, SchemaError> {
+    build_schema_with(config, ctx_template, false)
+}
+
+/// Like [`build_schema`], with `telemetry` adding async-graphql's `Tracing` extension
+/// (parse, validation, execute and resolver spans) and the operation metrics.
+pub fn build_schema_with(
+    config: &CmsConfig,
+    ctx_template: SchemaContext,
+    telemetry: bool,
+) -> Result<Schema, SchemaError> {
     let content_item = Object::new("ContentItem")
         .field(Field::new(
             "id",
@@ -640,7 +650,7 @@ pub fn build_schema(
     } else {
         schema.register(site_type)
     };
-    let schema = schema
+    let mut schema = schema
         .register(query)
         .register(mutation)
         .register(mutation_type_enum)
@@ -648,8 +658,14 @@ pub fn build_schema(
         .register(subscription)
         // Bound query nesting; 20 leaves ample room for introspection (~14 levels deep).
         .limit_depth(20)
-        .data(ctx_template)
-        .finish()?;
+        .data(ctx_template);
+    if telemetry {
+        // The first extension added is the outermost.
+        schema = schema
+            .extension(crate::schema::telemetry::GraphQLMetrics)
+            .extension(async_graphql::extensions::Tracing);
+    }
+    let schema = schema.finish()?;
 
     Ok(schema)
 }

@@ -31,6 +31,38 @@ pub struct ServerConfig {
     pub oidc: Option<OidcConfig>,
     #[serde(default)]
     pub globals: GlobalsServerConfig,
+    /// OpenTelemetry export (traces, metrics, logs over OTLP/HTTP). Off by default.
+    #[serde(default)]
+    pub telemetry: TelemetryConfig,
+}
+
+/// `[telemetry]`: OpenTelemetry export over OTLP/HTTP. See docs/telemetry.md.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct TelemetryConfig {
+    /// Turn export on. When false nothing is exported and logging is unchanged.
+    pub enabled: bool,
+    /// OTLP/HTTP base endpoint; `/v1/traces`, `/v1/metrics` and `/v1/logs` are appended.
+    pub otlp_endpoint: String,
+    /// `service.name` resource attribute.
+    pub service_name: String,
+    /// Fraction of new traces sampled, 0.0-1.0. A caller's sampling decision
+    /// (`traceparent`) is followed. Metrics and logs are never sampled.
+    pub sample_ratio: f64,
+    /// `RUST_LOG`-style filter for the records exported as OTel logs.
+    pub log_filter: String,
+}
+
+impl Default for TelemetryConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            otlp_endpoint: "http://localhost:4318".to_string(),
+            service_name: env!("CARGO_PKG_NAME").to_string(),
+            sample_ratio: 1.0,
+            log_filter: "info".to_string(),
+        }
+    }
 }
 
 fn default_http_port() -> u16 {
