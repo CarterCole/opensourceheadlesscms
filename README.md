@@ -1,3 +1,5 @@
+![HEADLESS CMS](.github/banner.png)
+
 # opensourceheadlesscms
 
 A headless CMS server written in Rust, with a REST API, GraphQL API, and a React admin UI. Ships with SQLite for quick local use or PostgreSQL + Redis for a full stack.
