@@ -1,6 +1,6 @@
 use crate::core::{
     CmsError, ContentData, ContentItem, ContentStore, ContentVersion, ListQuery, MediaItem,
-    Pagination, SearchResult, User,
+    Pagination, SearchResult, User, Webhook,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -704,6 +704,120 @@ impl ContentStore for PostgresStore {
             .execute(&self.pool)
             .await
             .map_err(|e| CmsError::Storage(format!("touch_api_token: {e}")))?;
+        Ok(())
+    }
+
+    // --- Webhooks ---
+
+    async fn list_webhooks(&self) -> Result<Vec<Webhook>, CmsError> {
+        type Row = (
+            String,
+            String,
+            String,
+            String,
+            String,
+            String,
+            bool,
+            String,
+            String,
+            Option<i32>,
+            Option<String>,
+            Option<String>,
+        );
+        let rows = sqlx::query_as::<_, Row>(
+            "SELECT id, name, url, events, content_types, secret, active, created_by, created_at,
+                    last_status, last_error, last_delivered_at
+             FROM _cms_webhooks ORDER BY created_at",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("list_webhooks: {e}")))?;
+        rows.into_iter()
+            .map(
+                |(
+                    id,
+                    name,
+                    url,
+                    events,
+                    content_types,
+                    secret,
+                    active,
+                    created_by,
+                    created_at,
+                    last_status,
+                    last_error,
+                    last_delivered_at,
+                )| {
+                    Ok(Webhook {
+                        id,
+                        name,
+                        url,
+                        events: serde_json::from_str(&events)?,
+                        content_types: serde_json::from_str(&content_types)?,
+                        secret,
+                        active,
+                        created_by,
+                        created_at: parse_dt(&created_at)?,
+                        last_status,
+                        last_error,
+                        last_delivered_at: last_delivered_at
+                            .as_deref()
+                            .map(parse_dt)
+                            .transpose()?,
+                    })
+                },
+            )
+            .collect()
+    }
+
+    async fn create_webhook(&self, hook: &Webhook) -> Result<(), CmsError> {
+        sqlx::query(
+            "INSERT INTO _cms_webhooks (id, name, url, events, content_types, secret, active, created_by, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        )
+        .bind(&hook.id)
+        .bind(&hook.name)
+        .bind(&hook.url)
+        .bind(serde_json::to_string(&hook.events)?)
+        .bind(serde_json::to_string(&hook.content_types)?)
+        .bind(&hook.secret)
+        .bind(hook.active)
+        .bind(&hook.created_by)
+        .bind(hook.created_at.to_rfc3339())
+        .execute(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("create_webhook: {e}")))?;
+        Ok(())
+    }
+
+    async fn delete_webhook(&self, id: &str) -> Result<(), CmsError> {
+        let res = sqlx::query("DELETE FROM _cms_webhooks WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| CmsError::Storage(format!("delete_webhook: {e}")))?;
+        if res.rows_affected() == 0 {
+            return Err(CmsError::NotFound(format!("webhook:{id}")));
+        }
+        Ok(())
+    }
+
+    async fn record_webhook_delivery(
+        &self,
+        id: &str,
+        status: Option<i32>,
+        error: Option<&str>,
+    ) -> Result<(), CmsError> {
+        sqlx::query(
+            "UPDATE _cms_webhooks SET last_status = $1, last_error = $2, last_delivered_at = $3 WHERE id = $4",
+        )
+        .bind(status)
+        .bind(error)
+        .bind(now_str())
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("record_webhook_delivery: {e}")))?;
         Ok(())
     }
 

@@ -6,7 +6,7 @@ use axum::{
     extract::DefaultBodyLimit,
     http::{header, HeaderName, HeaderValue, Method},
     middleware,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -36,6 +36,9 @@ use crate::http::{
         RestState,
     },
     subscriptions::{graphql_ws_handler, GraphQLWsState},
+    webhooks::{
+        create_webhook_handler, delete_webhook_handler, list_webhooks_handler, test_webhook_handler,
+    },
 };
 
 pub struct RouterConfig {
@@ -157,6 +160,12 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         .route("/api/admin/config", get(admin_config_handler))
         .route("/api/admin/globals", get(admin_list_globals_handler))
         .route("/api/admin/globals/{slug}", put(admin_put_global_handler))
+        .route(
+            "/api/admin/webhooks",
+            get(list_webhooks_handler).post(create_webhook_handler),
+        )
+        .route("/api/admin/webhooks/{id}", delete(delete_webhook_handler))
+        .route("/api/admin/webhooks/{id}/test", post(test_webhook_handler))
         .with_state(RestState {
             store: cfg.store.clone(),
             cache: cfg.cache.clone(),

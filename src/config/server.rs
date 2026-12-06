@@ -209,6 +209,7 @@ fn default_roles_dir() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebhookConfig {
     pub url: String,
+    /// Event patterns: `*`, `article.*`, `*.published`, `article.updated`.
     pub events: Vec<String>,
     pub secret: Option<String>,
     #[serde(default)]
@@ -272,6 +273,10 @@ pub struct SecurityConfig {
     /// Window for counting failures, and how long a lockout lasts, in seconds.
     #[serde(default = "default_login_lockout")]
     pub login_lockout_seconds: u64,
+    /// Let webhooks made in the admin UI/API call private, loopback or link-local addresses.
+    /// Off by default (SSRF guard). Hooks in `cms.toml` are always allowed.
+    #[serde(default)]
+    pub webhook_allow_private_targets: bool,
 }
 
 impl Default for SecurityConfig {
@@ -284,6 +289,7 @@ impl Default for SecurityConfig {
             login_max_failures: default_login_max_failures(),
             login_account_max_failures: default_login_account_max_failures(),
             login_lockout_seconds: default_login_lockout(),
+            webhook_allow_private_targets: false,
         }
     }
 }

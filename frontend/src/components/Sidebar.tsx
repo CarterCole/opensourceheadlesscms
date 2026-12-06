@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useAdminConfig } from '../lib/api'
-import { LayoutDashboard, FileText, Users, Loader2, SlidersHorizontal } from 'lucide-react'
+import { LayoutDashboard, FileText, Users, Loader2, SlidersHorizontal, Webhook } from 'lucide-react'
 
 export default function Sidebar() {
   const { pathname } = useLocation()
@@ -71,6 +71,10 @@ export default function Sidebar() {
           <Link to="/users" className={linkClass('/users')}>
             <Users size={16} />
             Users
+          </Link>
+          <Link to="/webhooks" className={linkClass('/webhooks')}>
+            <Webhook size={16} />
+            Webhooks
           </Link>
         </div>
       </nav>

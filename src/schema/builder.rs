@@ -450,6 +450,7 @@ pub fn build_schema(
                     id: item.id.clone(),
                     mutation_type: crate::core::MutationType::Created,
                     item: Some(json.clone()),
+                    previous_status: None,
                 });
                 Ok(Some(FieldValue::value(json_to_gql(&json))))
             })
@@ -515,6 +516,7 @@ pub fn build_schema(
                     id: item.id.clone(),
                     mutation_type: crate::core::MutationType::Updated,
                     item: Some(json.clone()),
+                    previous_status: Some(existing.status.clone()),
                 });
                 Ok(Some(FieldValue::value(json_to_gql(&json))))
             })
@@ -573,6 +575,7 @@ pub fn build_schema(
                     id: item.id.clone(),
                     mutation_type: crate::core::MutationType::Transitioned,
                     item: Some(json.clone()),
+                    previous_status: Some(current.status.clone()),
                 });
                 Ok(Some(FieldValue::value(json_to_gql(&json))))
             })
@@ -599,6 +602,7 @@ pub fn build_schema(
                     return Err(async_graphql::Error::new("forbidden"));
                 }
                 let id = ctx.args.try_get("id")?.string()?.to_string();
+                let previous_status = gql_ctx.store.get(&ct, &id).await.ok().map(|i| i.status);
                 gql_ctx
                     .store
                     .delete(&ct, &id)
@@ -610,6 +614,7 @@ pub fn build_schema(
                     id: id.clone(),
                     mutation_type: crate::core::MutationType::Deleted,
                     item: None,
+                    previous_status,
                 });
                 Ok(Some(FieldValue::value(Value::Boolean(true))))
             })
