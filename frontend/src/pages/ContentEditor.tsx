@@ -5,7 +5,8 @@ import type { GraphQLSubscriptionConfig } from 'relay-runtime'
 import { useAdminConfig } from '../lib/api'
 import FieldEditor from '../components/FieldEditor'
 import StatusBadge from '../components/StatusBadge'
-import { Loader2, ChevronLeft, Save, ArrowRight, Eye } from 'lucide-react'
+import VersionHistory from '../components/VersionHistory'
+import { Loader2, ChevronLeft, Save, ArrowRight, History, Eye } from 'lucide-react'
 import type { ContentEditorQuery as ContentEditorQueryType } from './__generated__/ContentEditorQuery.graphql'
 import type { ContentEditorCreateMutation as ContentEditorCreateMutationType } from './__generated__/ContentEditorCreateMutation.graphql'
 import type { ContentEditorUpdateMutation as ContentEditorUpdateMutationType } from './__generated__/ContentEditorUpdateMutation.graphql'
@@ -128,12 +129,17 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
       },
     })
   }
+  const [showHistory, setShowHistory] = useState(false)
+  const [historyKey, setHistoryKey] = useState(0)
 
   const handleSave = () => {
     setSaveError(null)
     commitUpdate({
       variables: { type, id, input: fields },
-      onCompleted: (response) => setSavedStatus(response.updateContent.status),
+      onCompleted: (response) => {
+        setSavedStatus(response.updateContent.status)
+        setHistoryKey((k) => k + 1)
+      },
       onError: (err) => setSaveError(err.message),
     })
   }
@@ -164,8 +170,33 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
         >
           {isPreviewing ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />} Preview
         </button>
+        <button
+          type="button"
+          onClick={() => setShowHistory((v) => !v)}
+          className={`flex items-center gap-1 rounded-md px-2 py-1 text-sm ${showHistory ? 'bg-gray-100 text-gray-800' : 'text-gray-500 hover:bg-gray-100'}`}
+        >
+          <History size={14} /> History
+        </button>
         <StatusBadge status={savedStatus} />
       </div>
+
+      {showHistory && (
+        <div className="mb-6">
+          <Suspense fallback={<p className="text-sm text-gray-400">Loading history…</p>}>
+            <VersionHistory
+              type={type}
+              id={id}
+              current={fields}
+              refreshKey={historyKey}
+              onRestored={(restored, status) => {
+                setFields(restored)
+                setSavedStatus(status)
+                setHistoryKey((k) => k + 1)
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
 
       <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
         {typeDef?.fields.map((field) => (

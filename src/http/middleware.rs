@@ -9,7 +9,15 @@ use axum::{
     response::Response,
 };
 
+use crate::http::api_keys::{authenticate_key, hash_key, is_api_key, is_content_key, KeyIdentity};
 use crate::http::auth::{authenticate_token, SESSION_COOKIE};
+use axum::{http::StatusCode, response::IntoResponse};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// How often a key's `last_used` is written at most (it would otherwise be a write per request).
+const TOUCH_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
 pub struct AuthMiddlewareState {
@@ -18,6 +26,56 @@ pub struct AuthMiddlewareState {
     /// Extra origins (from `cors_allowed_origins`) trusted to send cookie-authenticated
     /// requests in addition to the server's own origin.
     pub trusted_origins: Vec<String>,
+    /// `[security] require_content_key`: the public read API needs a key or a signed-in caller.
+    pub require_content_key: bool,
+    /// key hash → when its `last_used` was last written.
+    pub key_touches: Arc<Mutex<HashMap<String, Instant>>>,
+}
+
+impl AuthMiddlewareState {
+    fn touch_key(&self, key: &str) {
+        let hash = hash_key(key);
+        let now = Instant::now();
+        {
+            let Ok(mut seen) = self.key_touches.lock() else {
+                return;
+            };
+            if seen
+                .get(&hash)
+                .is_some_and(|t| now.duration_since(*t) < TOUCH_INTERVAL)
+            {
+                return;
+            }
+            if seen.len() > 10_000 {
+                seen.retain(|_, t| now.duration_since(*t) < TOUCH_INTERVAL);
+            }
+            seen.insert(hash.clone(), now);
+        }
+        let store = self.ctx_template.store.clone();
+        tokio::spawn(async move {
+            if let Err(e) = store.touch_api_token(&hash).await {
+                tracing::warn!("touch_api_token: {e}");
+            }
+        });
+    }
+}
+
+/// `?key=…` on the query string (content keys only).
+fn query_key(query: Option<&str>) -> Option<String> {
+    query?
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(name, _)| *name == "key")
+        .map(|(_, v)| v.to_string())
+        .filter(|v| !v.is_empty())
+}
+
+fn unauthorized(msg: &str) -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        axum::Json(serde_json::json!({ "error": msg })),
+    )
+        .into_response()
 }
 
 /// Pull the session cookie out of the request headers.
@@ -68,6 +126,38 @@ pub async fn jwt_auth_middleware(
         .and_then(|v| v.strip_prefix("Bearer "))
         .map(str::to_string);
 
+    // API keys: `Authorization: Bearer cms_…`, or `?key=cms_c_…` for content keys.
+    let api_key = match (&bearer, query_key(request.uri().query())) {
+        (Some(b), _) if is_api_key(b) => Some(b.clone()),
+        (_, Some(q)) if is_content_key(&q) => Some(q),
+        (_, Some(q)) if is_api_key(&q) => {
+            return unauthorized("admin API keys must be sent in the Authorization header")
+        }
+        _ => None,
+    };
+    let mut has_content_key = false;
+    if let Some(key) = api_key {
+        match authenticate_key(state.ctx_template.store.as_ref(), &key).await {
+            Some(KeyIdentity::Content) => has_content_key = true,
+            Some(KeyIdentity::Admin { user_id, roles }) => {
+                ctx = ctx.with_user(user_id, roles);
+                ctx.via_api_key = true;
+            }
+            // A wrong key is a configuration mistake worth surfacing, not a silent anonymous read.
+            None => return unauthorized("invalid or expired API key"),
+        }
+        state.touch_key(&key);
+        if state.require_content_key
+            && request.uri().path().starts_with("/api/v1/")
+            && !has_content_key
+            && !ctx.is_authenticated()
+        {
+            return unauthorized("a content API key is required");
+        }
+        request.extensions_mut().insert(ctx);
+        return next.run(request).await;
+    }
+
     let token = match bearer {
         Some(t) => Some(t),
         None if origin_allowed(request.headers(), &state.trusted_origins) => {
@@ -82,6 +172,13 @@ pub async fn jwt_auth_middleware(
         {
             ctx = ctx.with_user(user_id, roles);
         }
+    }
+
+    if state.require_content_key
+        && request.uri().path().starts_with("/api/v1/")
+        && !ctx.is_authenticated()
+    {
+        return unauthorized("a content API key is required");
     }
 
     request.extensions_mut().insert(ctx);
@@ -99,6 +196,17 @@ mod tests {
             h.insert(*k, HeaderValue::from_static(v));
         }
         h
+    }
+
+    #[test]
+    fn reads_key_from_query() {
+        assert_eq!(
+            query_key(Some("a=1&key=cms_c_x")).as_deref(),
+            Some("cms_c_x")
+        );
+        assert_eq!(query_key(Some("key=")), None);
+        assert_eq!(query_key(Some("keys=1")), None);
+        assert_eq!(query_key(None), None);
     }
 
     #[test]

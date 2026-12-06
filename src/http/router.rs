@@ -6,7 +6,7 @@ use axum::{
     extract::DefaultBodyLimit,
     http::{header, HeaderName, HeaderValue, Method},
     middleware,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -21,6 +21,7 @@ use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::http::{
+    api_keys::{create_key_handler, list_keys_handler, revoke_key_handler},
     auth::{login_handler, logout_handler, me_handler, AuthState},
     globals::{
         admin_list_globals_handler, admin_put_global_handler, get_global_handler,
@@ -104,6 +105,8 @@ pub fn build_router(cfg: RouterConfig) -> Router {
             .iter()
             .map(|o| o.trim_end_matches('/').to_string())
             .collect(),
+        require_content_key: cfg.security.require_content_key,
+        key_touches: Default::default(),
     };
 
     let rate_limit_state = RateLimitState::new(cfg.rate_limit.clone(), &cfg.security);
@@ -159,6 +162,11 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         .route("/api/admin/config", get(admin_config_handler))
         .route("/api/admin/globals", get(admin_list_globals_handler))
         .route("/api/admin/globals/{slug}", put(admin_put_global_handler))
+        .route(
+            "/api/admin/api-keys",
+            get(list_keys_handler).post(create_key_handler),
+        )
+        .route("/api/admin/api-keys/{id}", delete(revoke_key_handler))
         .with_state(RestState {
             store: cfg.store.clone(),
             cache: cfg.cache.clone(),
