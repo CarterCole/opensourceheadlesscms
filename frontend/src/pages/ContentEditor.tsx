@@ -5,11 +5,12 @@ import type { GraphQLSubscriptionConfig } from 'relay-runtime'
 import { useAdminConfig } from '../lib/api'
 import FieldEditor from '../components/FieldEditor'
 import StatusBadge from '../components/StatusBadge'
-import { Loader2, ChevronLeft, Save, ArrowRight } from 'lucide-react'
+import { Loader2, ChevronLeft, Save, ArrowRight, Eye } from 'lucide-react'
 import type { ContentEditorQuery as ContentEditorQueryType } from './__generated__/ContentEditorQuery.graphql'
 import type { ContentEditorCreateMutation as ContentEditorCreateMutationType } from './__generated__/ContentEditorCreateMutation.graphql'
 import type { ContentEditorUpdateMutation as ContentEditorUpdateMutationType } from './__generated__/ContentEditorUpdateMutation.graphql'
 import type { ContentEditorTransitionMutation as ContentEditorTransitionMutationType } from './__generated__/ContentEditorTransitionMutation.graphql'
+import type { ContentEditorPreviewMutation as ContentEditorPreviewMutationType } from './__generated__/ContentEditorPreviewMutation.graphql'
 import type { ContentEditorSubscription as ContentEditorSubscriptionType } from './__generated__/ContentEditorSubscription.graphql'
 
 const ContentQuery = graphql`
@@ -51,6 +52,18 @@ const TransitionMutation = graphql`
     }
   }
 `
+
+const PreviewMutation = graphql`
+  mutation ContentEditorPreviewMutation($type: String!, $id: ID!) {
+    createPreviewLink(type: $type, id: $id)
+  }
+`
+
+interface PreviewLink {
+  apiUrl: string
+  previewUrl: string | null
+  expiresAt: string
+}
 
 const ContentChangedSubscription = graphql`
   subscription ContentEditorSubscription($type: String!, $id: ID) {
@@ -96,6 +109,25 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
   const [commitUpdate, isUpdating] = useMutation<ContentEditorUpdateMutationType>(UpdateMutation)
   const [commitTransition, isTransitioning] = useMutation<ContentEditorTransitionMutationType>(TransitionMutation)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [commitPreview, isPreviewing] = useMutation<ContentEditorPreviewMutationType>(PreviewMutation)
+
+  // Open the tab first (in the click) so popup blockers allow it, then point it at the link.
+  const handlePreview = () => {
+    const tab = window.open('about:blank', '_blank')
+    commitPreview({
+      variables: { type, id },
+      onCompleted: (r) => {
+        const link = r.createPreviewLink as PreviewLink
+        const url = link.previewUrl ?? link.apiUrl
+        if (tab) tab.location.href = url
+        else window.location.href = url
+      },
+      onError: (err) => {
+        tab?.close()
+        setSaveError(err.message)
+      },
+    })
+  }
 
   const handleSave = () => {
     setSaveError(null)
@@ -123,6 +155,15 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
         <div className="flex-1">
           <h1 className="text-xl font-bold text-gray-900">Edit {typeDef?.label ?? type}</h1>
         </div>
+        <button
+          type="button"
+          onClick={handlePreview}
+          disabled={isPreviewing}
+          title="Open a shareable preview link (valid 7 days)"
+          className="flex items-center gap-1 rounded-md px-2 py-1 text-sm text-gray-500 hover:bg-gray-100 disabled:opacity-60"
+        >
+          {isPreviewing ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />} Preview
+        </button>
         <StatusBadge status={savedStatus} />
       </div>
 

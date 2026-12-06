@@ -4,6 +4,7 @@ pub mod graphql;
 pub mod middleware;
 pub mod oidc;
 pub mod openapi;
+pub mod preview;
 pub mod ratelimit;
 pub mod rest;
 pub mod router;

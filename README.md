@@ -194,6 +194,29 @@ the default, and a definition's `storage:` overrides it:
 | `flatfile` | `<flatfile_dir>/<name>.<json\|yaml\|toml>` (`flatfile_format`). Hand edits and git are fine; files may hold just `value:` |
 | `redis` | Key `<redis_key_prefix><name>` in Redis or any Redis-protocol store (`redis_url` or `CMS_GLOBALS_REDIS_URL`) |
 
+## Draft previews
+
+The editor's *Preview* button makes a signed link to the item as it stands, in any workflow
+state, valid for 7 days. Anyone holding it can read that one item; nothing else is unlocked.
+It shows the fields the public would see once published, and is never cached.
+
+Point the link at your frontend with `preview_url` in the content type YAML (placeholders
+`{token}`, `{slug}`, `{id}`, `{type}`); the frontend's preview page then fetches the item:
+
+```yaml
+preview_url: https://www.example.com/preview/{token}
+```
+
+```js
+const item = await fetch(`${CMS}/api/v1/preview/${token}`).then(r => r.json())
+```
+
+Without `preview_url`, Preview opens the API URL directly. Links can also be made over GraphQL
+(`createPreviewLink(type:, id:, expiresInHours:)`, up to 720 hours) by anyone with `read` and
+`update` on the type. Preview tokens are signed with a key derived from `jwt_secret`, so rotating
+the secret revokes every link, and a preview token can never be used as a login. A content type
+named `preview` would be shadowed by this route.
+
 ## Configuration
 
 Server config lives in a TOML file (`cms.example.toml` / `cms.postgres.toml`), pointed to via `CMS_CONFIG_PATH`. Content types, workflows, roles and globals are defined under `content-types/`, `workflows/`, `roles/` and `globals/` respectively.

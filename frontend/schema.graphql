@@ -41,6 +41,10 @@ type Mutation {
 	transitionContent(type: String!, id: ID!, toState: String!): ContentItem!
 	deleteContent(type: String!, id: ID!): Boolean!
 	setGlobal(slug: String, name: String, value: JSON!): Global!
+	"""
+	A signed link that shows one item, in any state, to anyone holding it until it expires. Returns { token, apiUrl, previewUrl, expiresAt }; previewUrl uses the type's preview_url.
+	"""
+	createPreviewLink(type: String!, id: ID!, expiresInHours: Int): JSON!
 }
 
 enum MutationType {

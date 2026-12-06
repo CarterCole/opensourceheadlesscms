@@ -65,6 +65,11 @@ pub struct ContentTypeConfig {
     pub workflow: Option<String>,
     #[serde(default)]
     pub searchable: bool,
+    /// Frontend URL for previewing a draft, e.g. `https://example.com/preview/{token}`.
+    /// Placeholders: `{token}`, `{id}`, `{slug}`, `{type}`. Absent = previews go to the
+    /// API's own `/api/v1/preview/{token}`.
+    #[serde(default)]
+    pub preview_url: Option<String>,
 }
 
 impl ContentTypeConfig {
