@@ -164,7 +164,7 @@ mod tests {
     fn make_config_with_roles(roles: Vec<RoleConfig>) -> CmsConfig {
         use crate::config::{
             CacheConfig, CmsConfig, ConfigDirs, DatabaseConfig, DatabaseDriver, FlatfileConfig,
-            MediaConfig, RateLimitConfig, ServerConfig, WebhookConfig,
+            MediaConfig, RateLimitConfig, ServerConfig,
         };
         CmsConfig {
             server: ServerConfig {
@@ -183,20 +183,13 @@ mod tests {
                 cache: CacheConfig::default(),
                 flatfile: FlatfileConfig::default(),
                 config_dirs: ConfigDirs::default(),
-                webhooks: vec![
-                    WebhookConfig {
-                        url: String::new(),
-                        events: vec![],
-                        secret: None,
-                        content_types: vec![]
-                    };
-                    0
-                ],
+                webhooks: vec![],
                 rate_limit: RateLimitConfig::default(),
                 media: MediaConfig::default(),
                 security: Default::default(),
                 oidc: None,
                 globals: Default::default(),
+                site: Default::default(),
             },
             content_types: HashMap::new(),
             workflows: HashMap::new(),
@@ -344,6 +337,8 @@ mod tests {
             fields: vec![],
             workflow: Some("editorial".into()),
             searchable: false,
+            seo: Default::default(),
+            preview_url: None,
         };
 
         let mut config = make_config_with_roles(vec![]);

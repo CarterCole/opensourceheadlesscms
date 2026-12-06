@@ -1,4 +1,6 @@
-import type { ContentTypeField } from '../lib/api'
+import { useState } from 'react'
+import { ImagePlus, X } from 'lucide-react'
+import { pickImageFile, uploadMedia, type ContentTypeField } from '../lib/api'
 import BlockEditor from './editor/BlockEditor'
 
 interface Props {
@@ -25,6 +27,10 @@ export default function FieldEditor({ field, value, onChange }: Props) {
         />
       </div>
     )
+  }
+
+  if (fieldType === 'image') {
+    return <ImageField label={label} required={field.required} value={value} onChange={onChange} inputClass={inputClass} />
   }
 
   if (fieldType.includes('bool')) {
@@ -83,6 +89,87 @@ export default function FieldEditor({ field, value, onChange }: Props) {
         className={inputClass}
         placeholder={fieldType.includes('slug') ? 'auto-generated from title' : ''}
       />
+    </div>
+  )
+}
+
+function ImageField({
+  label,
+  required,
+  value,
+  onChange,
+  inputClass,
+}: {
+  label: string
+  required: boolean
+  value: unknown
+  onChange: (val: unknown) => void
+  inputClass: string
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const url = typeof value === 'string' ? value : ''
+
+  const upload = async () => {
+    const file = await pickImageFile()
+    if (!file) return
+    setBusy(true)
+    setError(null)
+    try {
+      const media = await uploadMedia(file)
+      onChange(media.url)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <label className="mb-1 block text-sm font-medium text-gray-700">
+        {label}
+        {required && <span className="ml-1 text-red-500">*</span>}
+      </label>
+      <div className="flex items-start gap-3">
+        <div className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50">
+          {url ? (
+            <img src={url} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span className="text-xs text-gray-400">No image</span>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={upload}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              <ImagePlus size={14} />
+              {busy ? 'Uploading…' : 'Upload image'}
+            </button>
+            {url && (
+              <button
+                type="button"
+                onClick={() => onChange('')}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-gray-500 hover:text-red-600"
+              >
+                <X size={14} /> Remove
+              </button>
+            )}
+          </div>
+          <input
+            type="text"
+            value={url}
+            onChange={(e) => onChange(e.target.value)}
+            className={inputClass}
+            placeholder="or paste an image URL"
+          />
+          {error && <p className="text-xs text-red-600">{error}</p>}
+        </div>
+      </div>
     </div>
   )
 }
