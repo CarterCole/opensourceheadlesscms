@@ -1,6 +1,6 @@
 use crate::core::{
-    CmsError, ContentData, ContentItem, ContentStore, ContentVersion, ListQuery, MediaItem,
-    Pagination, SearchResult, User,
+    ApiTokenInfo, CmsError, ContentData, ContentItem, ContentStore, ContentVersion, ListQuery,
+    MediaItem, Pagination, SearchResult, User,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -723,12 +723,54 @@ impl ContentStore for SqliteStore {
         Ok((user, scopes))
     }
 
-    async fn revoke_api_token(&self, id: &str) -> Result<(), CmsError> {
-        sqlx::query("DELETE FROM _cms_api_tokens WHERE id = ?")
+    async fn list_api_tokens(&self, user_id: &str) -> Result<Vec<ApiTokenInfo>, CmsError> {
+        let rows = sqlx::query_as::<
+            _,
+            (
+                String,
+                String,
+                String,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+            ),
+        >(
+            "SELECT id, name, user_id, scopes, expires_at, last_used, created_at
+             FROM _cms_api_tokens WHERE user_id = ? ORDER BY created_at DESC",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("list_api_tokens: {e}")))?;
+
+        rows.into_iter()
+            .map(
+                |(id, name, user_id, scopes, expires_at, last_used, created_at)| {
+                    Ok(ApiTokenInfo {
+                        id,
+                        name,
+                        user_id,
+                        scopes: serde_json::from_str(&scopes)?,
+                        expires_at: expires_at.as_deref().map(parse_dt).transpose()?,
+                        last_used: last_used.as_deref().map(parse_dt).transpose()?,
+                        created_at: parse_dt(&created_at)?,
+                    })
+                },
+            )
+            .collect()
+    }
+
+    async fn revoke_api_token(&self, id: &str, user_id: &str) -> Result<(), CmsError> {
+        let res = sqlx::query("DELETE FROM _cms_api_tokens WHERE id = ? AND user_id = ?")
             .bind(id)
+            .bind(user_id)
             .execute(&self.pool)
             .await
             .map_err(|e| CmsError::Storage(format!("revoke_api_token: {e}")))?;
+        if res.rows_affected() == 0 {
+            return Err(CmsError::NotFound(format!("api_key:{id}")));
+        }
         Ok(())
     }
 
