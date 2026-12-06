@@ -7,6 +7,7 @@ pub mod http;
 pub mod media;
 pub mod rbac;
 pub mod schema;
+pub mod webhooks;
 
 // Stub modules for future implementation
 pub mod scripting {}

@@ -211,6 +211,150 @@ the default, and a definition's `storage:` overrides it:
 | `flatfile` | `<flatfile_dir>/<name>.<json\|yaml\|toml>` (`flatfile_format`). Hand edits and git are fine; files may hold just `value:` |
 | `redis` | Key `<redis_key_prefix><name>` in Redis or any Redis-protocol store (`redis_url` or `CMS_GLOBALS_REDIS_URL`) |
 
+## Querying content
+
+`GET /api/v1/<type>` takes Ghost-style query parameters (GraphQL `contentList` takes `filter`
+and `order` too):
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `filter` | `tags:news+featured:true` | Which items (see below) |
+| `order` | `title asc,updated_at desc` | Sort; default `updated_at desc` |
+| `fields` | `title,slug,excerpt` | Only these content fields in each item |
+| `include` | `authors` | Replace relation ids with the records (users as public profiles) |
+| `page`, `per_page` (or `limit`) | `per_page=50` | Paging; at most 100 per page |
+
+`fields` and `include` also work on `GET /api/v1/<type>/<slug>`.
+
+**Filter syntax**
+
+| Expression | Matches |
+|---|---|
+| `tags:news` | equals; a list field matches if any element equals |
+| `title:'Hello, world'` | quote values with spaces or symbols (`\'` for a quote) |
+| `status:-draft` | not equal |
+| `views:>100`, `>=`, `<`, `<=` | numbers compare as numbers, other values as text (ISO dates sort correctly) |
+| `tags:[news,tech]`, `tags:-[news,tech]` | in / not in |
+| `title:~rust` | contains, case-insensitive |
+| `subtitle:null`, `subtitle:-null` | missing or null / present |
+| `a:1+b:2`, `a:1,b:2`, `(a:1,b:2)+c:3` | AND, OR (AND binds tighter), grouping |
+
+Encode `+` as `%2B` in URLs, or use a space, which is read as AND too. Fields can be any of the
+type's fields that the caller may read, plus `id`, `status`, `created_at`, `updated_at`,
+`created_by` and `updated_by`. Filtering or sorting on a field the caller can't read is a `400`,
+so restricted values can't be probed. Anonymous callers still only ever see published items.
+
+## Webhooks
+
+The CMS can POST to a URL whenever content changes, for example to rebuild a static site or purge
+a CDN. Add hooks in the admin UI under *Settings → Webhooks* (or `POST /api/admin/webhooks`), or
+in `cms.toml`:
+
+```toml
+[[webhooks]]
+url = "https://api.netlify.com/build_hooks/..."
+events = ["*.published", "*.unpublished"]
+secret = "a-long-random-string"         # optional; signs requests
+content_types = ["article"]             # optional; default all
+```
+
+**Events** are `<type>.<event>` with `created`, `updated`, `deleted`, `transitioned`, `published`
+(entered the `published` state, including scheduled publishes) and `unpublished` (left it, or was
+deleted while published). Patterns: `*`, `article.*`, `*.published`, `article.updated`.
+
+**Payload** (`Content-Type: application/json`, headers `X-CMS-Event`, `X-CMS-Delivery`):
+
+```json
+{ "event": "article.published", "content_type": "article", "id": "…",
+  "previous_status": "approved", "item": { "id": "…", "status": "published", "fields": { … } },
+  "triggered_at": "2026-12-06T01:00:00Z" }
+```
+
+`item` holds only the fields the public can see. Requests time out after 10 s and are retried
+twice (after 5 s and 30 s) on network errors, `429` and `5xx`; redirects are not followed.
+
+**Verifying**: `X-CMS-Signature: t=<unix seconds>,sha256=<hex>`, where the hex is
+HMAC-SHA256 with the hook's secret over `"<t>.<raw body>"`. Admin-made hooks get a generated
+`whsec_…` secret, shown once. Reject old `t` values to stop replays.
+
+**Private targets**: hooks made in the admin UI/API can't call loopback, private or link-local
+addresses (an SSRF guard; addresses are checked on every delivery and the connection is pinned to
+the checked address). Set `[security] webhook_allow_private_targets = true` to allow it, for
+example in development. Hooks in `cms.toml` are always allowed. Managing hooks needs the
+`webhooks` resource in a role (`admin`'s `"*"` covers it).
+
+## Draft previews
+
+The editor's *Preview* button makes a signed link to the item as it stands, in any workflow
+state, valid for 7 days. Anyone holding it can read that one item; nothing else is unlocked.
+It shows the fields the public would see once published, and is never cached.
+
+Point the link at your frontend with `preview_url` in the content type YAML (placeholders
+`{token}`, `{slug}`, `{id}`, `{type}`); the frontend's preview page then fetches the item:
+
+```yaml
+preview_url: https://www.example.com/preview/{token}
+```
+
+```js
+const item = await fetch(`${CMS}/api/v1/preview/${token}`).then(r => r.json())
+```
+
+Without `preview_url`, Preview opens the API URL directly. Links can also be made over GraphQL
+(`createPreviewLink(type:, id:, expiresInHours:)`, up to 720 hours) by anyone with `read` and
+`update` on the type. Preview tokens are signed with a key derived from `jwt_secret`, so rotating
+the secret revokes every link, and a preview token can never be used as a login. A content type
+named `preview` would be shadowed by this route.
+
+## Revision history
+
+Every save keeps the previous version of an item. In the admin UI, open an item and click
+*History* to see earlier versions, which fields differ from now, and restore one. Over GraphQL:
+
+```graphql
+{ contentVersions(type: "article", id: "…") { version status createdBy createdAt fields } }
+mutation { restoreContentVersion(type: "article", id: "…", version: 3) { version fields } }
+```
+
+Both need `read` and `update` on the type. A restore copies that version's fields into a new
+version, so nothing is lost; it never changes the workflow state (restoring an old draft doesn't
+unpublish a live item), and fields the caller can't read or write keep their current values.
+
+## API keys
+
+Websites, build steps and scripts authenticate with API keys instead of a user's password.
+Make them in the admin UI under *Settings → API keys*, or with `POST /api/admin/api-keys`
+from a signed-in session. A key is shown once, when it is made; only its SHA-256 hash is stored.
+
+| Kind | Prefix | What it can do |
+|---|---|---|
+| `content` | `cms_c_` | Read-only: exactly what an anonymous visitor sees (published content, public globals). Safe to ship in a browser bundle. |
+| `admin` | `cms_a_` | Acts as the user who made it, limited to the roles picked for it. Each request uses only the roles its owner **still** holds. For CI and scripts; keep it secret. |
+
+```bash
+# make a key (signed-in session; admin keys take "roles": [...], default all of yours)
+curl -X POST https://cms.example.com/api/admin/api-keys -H 'content-type: application/json' \
+  -b cms_session=... -d '{"name":"Marketing site","kind":"content","expires_in_days":365}'
+
+# use it
+curl https://cms.example.com/api/v1/article -H 'Authorization: Bearer cms_c_...'
+curl 'https://cms.example.com/api/v1/article?key=cms_c_...'     # content keys only
+```
+
+`GET /api/admin/api-keys` lists your keys (never the secret) with when each was last used, and
+`DELETE /api/admin/api-keys/<id>` revokes one. Keys can't make or revoke keys. An unknown, revoked
+or expired key gets `401` rather than being treated as anonymous, so a misconfigured site fails
+loudly. Making keys needs `create` on the `api_keys` resource in a role file (`admin`'s `"*"`
+covers it):
+
+```yaml
+permissions:
+  api_keys: { create: true }
+```
+
+Set `[security] require_content_key = true` to make the public read API (`/api/v1/...`) need a
+content key or a signed-in caller.
+
 ## Configuration
 
 Server config lives in a TOML file (`cms.example.toml` / `cms.postgres.toml`), pointed to via `CMS_CONFIG_PATH`. Content types, workflows, roles and globals are defined under `content-types/`, `workflows/`, `roles/` and `globals/` respectively.

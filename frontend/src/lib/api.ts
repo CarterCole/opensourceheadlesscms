@@ -43,6 +43,12 @@ export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   return res.json()
 }
 
+export async function apiDelete(path: string): Promise<void> {
+  const res = await fetch(`${API_BASE}${path}`, { method: 'DELETE', credentials: 'same-origin' })
+  if (res.status === 401) sessionExpired()
+  if (!res.ok && res.status !== 404) throw new Error(await res.text())
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { credentials: 'same-origin' })
   if (res.status === 401) sessionExpired()

@@ -2,6 +2,7 @@ pub mod cache;
 pub mod error;
 pub mod events;
 pub mod extension;
+pub mod filter;
 pub mod rbac;
 pub mod scripting;
 pub mod storage;
