@@ -53,6 +53,12 @@ flatfile_format = "yaml"       # "json" | "yaml" | "toml"
 [media]
 storage = "local"       # "local" | "s3" | "r2"
 local_dir = "./media"
+# Uploads (POST /api/admin/media) are served from public_url. With local storage and the
+# default "/media" the server serves them itself; set a CDN origin that fronts local_dir instead.
+# public_url = "/media"
+# max_upload_mb = 20
+# Widths of the resized copies made for JPEG, PNG and WebP uploads (only smaller than the original).
+# image_sizes = [300, 600, 1000, 1600, 2000]
 # s3_bucket = "my-bucket"
 # s3_region = "us-east-1"
 

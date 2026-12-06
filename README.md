@@ -124,6 +124,23 @@ Users are matched by their **verified email**; see [SECURITY.md](SECURITY.md#aut
 for what that trusts. The sign-in ends in the same session cookie as the password login, which
 keeps working.
 
+## Media uploads
+
+Editors with permission on the `media` resource can upload images from the editor toolbar, from
+an image field, or on the **Media** page. Uploads go to `POST /api/admin/media` (multipart, with a
+`file` part and an optional `alt` part) and come back with their URL, pixel size and a `sizes`
+map of resized copies, keyed by width, for building a `srcset`:
+
+```json
+{ "url": "/media/2026/12/a1b2c3d4-hero.jpg", "width": 2400, "height": 1600,
+  "sizes": { "600": "/media/2026/12/a1b2c3d4-hero-w600.jpg", "1000": "…" } }
+```
+
+JPEG, PNG, GIF, WebP, AVIF and PDF are accepted, judged by the file's bytes and not its name.
+SVG and anything else are refused, because SVG can carry script. Files are served with a
+`sandbox` Content-Security-Policy and a year-long immutable cache. Set the limits under
+`[media]` in the config; S3 and R2 storage are not wired up yet.
+
 ## Globals (site-wide settings)
 
 Globals are named site-wide values that aren't posts: a site title, an announcement list, a

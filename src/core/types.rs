@@ -107,12 +107,25 @@ pub struct ApiTokenInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MediaItem {
     pub id: String,
+    /// The name it was uploaded with (display only).
     pub filename: String,
     pub content_type: String,
     pub size: i64,
     pub url: String,
     pub uploaded_by: String,
     pub created_at: DateTime<Utc>,
+    /// Storage key of the original, e.g. `2026/12/<id>-photo.jpg`.
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub width: Option<i32>,
+    #[serde(default)]
+    pub height: Option<i32>,
+    /// Resized copies: width in pixels (as a string) → URL.
+    #[serde(default)]
+    pub sizes: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub alt: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

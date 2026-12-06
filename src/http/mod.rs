@@ -2,6 +2,7 @@ pub mod api_keys;
 pub mod auth;
 pub mod globals;
 pub mod graphql;
+pub mod media;
 pub mod middleware;
 pub mod oidc;
 pub mod openapi;
