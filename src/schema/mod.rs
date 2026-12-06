@@ -1,5 +1,6 @@
 pub mod builder;
 pub mod context;
+pub mod preview;
 pub mod resolvers;
 pub mod scalars;
 pub mod subscription;

@@ -625,6 +625,7 @@ pub fn build_schema(
         .field(transition_field)
         .field(delete_field)
         .field(set_global_field)
+        .field(crate::schema::preview::create_preview_link_mutation())
         .field(crate::schema::versions::restore_mutation());
 
     let (mutation_type_enum, content_event, subscription) =

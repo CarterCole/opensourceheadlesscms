@@ -31,6 +31,7 @@ use crate::http::{
     middleware::{jwt_auth_middleware, AuthMiddlewareState},
     oidc::{self, OidcClient, OidcState},
     openapi::ApiDoc,
+    preview::preview_handler,
     ratelimit::{rate_limit_middleware, LoginThrottle, RateLimitState},
     rest::{
         admin_config_handler, get_by_slug_handler, health_handler, list_handler, search_handler,
@@ -131,6 +132,7 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         .route("/api/v1/globals", get(list_globals_handler))
         .route("/api/v1/globals.js", get(globals_js_handler))
         .route("/api/v1/globals/{slug}", get(get_global_handler))
+        .route("/api/v1/preview/{token}", get(preview_handler))
         .route("/api/v1/{type}", get(list_handler))
         .route("/api/v1/{type}/{slug}", get(get_by_slug_handler))
         .with_state(rest_state);
