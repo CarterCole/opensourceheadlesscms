@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use crate::core::error::Result;
 use crate::core::types::{
-    ContentItem, ContentVersion, FieldValue, MediaItem, Pagination, SearchResult, StoredGlobal,
-    User,
+    ApiTokenInfo, ContentItem, ContentVersion, FieldValue, MediaItem, Pagination, SearchResult,
+    StoredGlobal, User, Webhook,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -109,8 +109,23 @@ pub trait ContentStore: Send + Sync {
         expires_at: Option<DateTime<Utc>>,
     ) -> Result<String>;
     async fn get_user_by_token_hash(&self, token_hash: &str) -> Result<(User, Vec<String>)>;
-    async fn revoke_api_token(&self, id: &str) -> Result<()>;
+    /// Keys owned by `user_id`, newest first.
+    async fn list_api_tokens(&self, user_id: &str) -> Result<Vec<ApiTokenInfo>>;
+    /// Delete one of `user_id`'s keys; `NotFound` if they hold no key with that id.
+    async fn revoke_api_token(&self, id: &str, user_id: &str) -> Result<()>;
     async fn touch_api_token(&self, token_hash: &str) -> Result<()>;
+
+    // Webhooks (admin-managed)
+    async fn list_webhooks(&self) -> Result<Vec<Webhook>>;
+    async fn create_webhook(&self, hook: &Webhook) -> Result<()>;
+    async fn delete_webhook(&self, id: &str) -> Result<()>;
+    /// Record the outcome of the latest delivery attempt.
+    async fn record_webhook_delivery(
+        &self,
+        id: &str,
+        status: Option<i32>,
+        error: Option<&str>,
+    ) -> Result<()>;
 
     // Media
     async fn create_media(

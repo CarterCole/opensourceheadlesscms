@@ -1,6 +1,6 @@
 use crate::core::{
-    CmsError, ContentData, ContentItem, ContentStore, ContentVersion, ListQuery, MediaItem,
-    Pagination, SearchResult, User,
+    ApiTokenInfo, CmsError, ContentData, ContentItem, ContentStore, ContentVersion, ListQuery,
+    MediaItem, Pagination, SearchResult, User, Webhook,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -28,7 +28,8 @@ impl SqliteStore {
     async fn snapshot_version(&self, item: &ContentItem) -> Result<(), CmsError> {
         let id = new_id();
         let fields_json = serde_json::to_string(&item.fields)?;
-        let created_at = now_str();
+        // The version existed from the item's last update until now.
+        let created_at = item.updated_at.to_rfc3339();
 
         sqlx::query(
             "INSERT INTO _cms_content_versions (id, content_id, content_type, version, fields, status, created_by, created_at)
@@ -40,7 +41,7 @@ impl SqliteStore {
         .bind(item.version as i64)
         .bind(&fields_json)
         .bind(&item.status)
-        .bind(&item.created_by)
+        .bind(&item.updated_by)
         .bind(&created_at)
         .execute(&self.pool)
         .await
@@ -411,7 +412,7 @@ impl ContentStore for SqliteStore {
         let fields = serde_json::from_str(&v.0)?;
         let data = ContentData {
             fields,
-            status: Some(v.1),
+            status: None,
             scheduled_at: None,
         };
         self.update(content_type, id, data, by_user).await
@@ -744,12 +745,54 @@ impl ContentStore for SqliteStore {
         Ok((user, scopes))
     }
 
-    async fn revoke_api_token(&self, id: &str) -> Result<(), CmsError> {
-        sqlx::query("DELETE FROM _cms_api_tokens WHERE id = ?")
+    async fn list_api_tokens(&self, user_id: &str) -> Result<Vec<ApiTokenInfo>, CmsError> {
+        let rows = sqlx::query_as::<
+            _,
+            (
+                String,
+                String,
+                String,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+            ),
+        >(
+            "SELECT id, name, user_id, scopes, expires_at, last_used, created_at
+             FROM _cms_api_tokens WHERE user_id = ? ORDER BY created_at DESC",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("list_api_tokens: {e}")))?;
+
+        rows.into_iter()
+            .map(
+                |(id, name, user_id, scopes, expires_at, last_used, created_at)| {
+                    Ok(ApiTokenInfo {
+                        id,
+                        name,
+                        user_id,
+                        scopes: serde_json::from_str(&scopes)?,
+                        expires_at: expires_at.as_deref().map(parse_dt).transpose()?,
+                        last_used: last_used.as_deref().map(parse_dt).transpose()?,
+                        created_at: parse_dt(&created_at)?,
+                    })
+                },
+            )
+            .collect()
+    }
+
+    async fn revoke_api_token(&self, id: &str, user_id: &str) -> Result<(), CmsError> {
+        let res = sqlx::query("DELETE FROM _cms_api_tokens WHERE id = ? AND user_id = ?")
             .bind(id)
+            .bind(user_id)
             .execute(&self.pool)
             .await
             .map_err(|e| CmsError::Storage(format!("revoke_api_token: {e}")))?;
+        if res.rows_affected() == 0 {
+            return Err(CmsError::NotFound(format!("api_key:{id}")));
+        }
         Ok(())
     }
 
@@ -761,6 +804,120 @@ impl ContentStore for SqliteStore {
             .execute(&self.pool)
             .await
             .map_err(|e| CmsError::Storage(format!("touch_api_token: {e}")))?;
+        Ok(())
+    }
+
+    // --- Webhooks ---
+
+    async fn list_webhooks(&self) -> Result<Vec<Webhook>, CmsError> {
+        type Row = (
+            String,
+            String,
+            String,
+            String,
+            String,
+            String,
+            i64,
+            String,
+            String,
+            Option<i32>,
+            Option<String>,
+            Option<String>,
+        );
+        let rows = sqlx::query_as::<_, Row>(
+            "SELECT id, name, url, events, content_types, secret, active, created_by, created_at,
+                    last_status, last_error, last_delivered_at
+             FROM _cms_webhooks ORDER BY created_at",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("list_webhooks: {e}")))?;
+        rows.into_iter()
+            .map(
+                |(
+                    id,
+                    name,
+                    url,
+                    events,
+                    content_types,
+                    secret,
+                    active,
+                    created_by,
+                    created_at,
+                    last_status,
+                    last_error,
+                    last_delivered_at,
+                )| {
+                    Ok(Webhook {
+                        id,
+                        name,
+                        url,
+                        events: serde_json::from_str(&events)?,
+                        content_types: serde_json::from_str(&content_types)?,
+                        secret,
+                        active: active != 0,
+                        created_by,
+                        created_at: parse_dt(&created_at)?,
+                        last_status,
+                        last_error,
+                        last_delivered_at: last_delivered_at
+                            .as_deref()
+                            .map(parse_dt)
+                            .transpose()?,
+                    })
+                },
+            )
+            .collect()
+    }
+
+    async fn create_webhook(&self, hook: &Webhook) -> Result<(), CmsError> {
+        sqlx::query(
+            "INSERT INTO _cms_webhooks (id, name, url, events, content_types, secret, active, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&hook.id)
+        .bind(&hook.name)
+        .bind(&hook.url)
+        .bind(serde_json::to_string(&hook.events)?)
+        .bind(serde_json::to_string(&hook.content_types)?)
+        .bind(&hook.secret)
+        .bind(hook.active as i64)
+        .bind(&hook.created_by)
+        .bind(hook.created_at.to_rfc3339())
+        .execute(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("create_webhook: {e}")))?;
+        Ok(())
+    }
+
+    async fn delete_webhook(&self, id: &str) -> Result<(), CmsError> {
+        let res = sqlx::query("DELETE FROM _cms_webhooks WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| CmsError::Storage(format!("delete_webhook: {e}")))?;
+        if res.rows_affected() == 0 {
+            return Err(CmsError::NotFound(format!("webhook:{id}")));
+        }
+        Ok(())
+    }
+
+    async fn record_webhook_delivery(
+        &self,
+        id: &str,
+        status: Option<i32>,
+        error: Option<&str>,
+    ) -> Result<(), CmsError> {
+        sqlx::query(
+            "UPDATE _cms_webhooks SET last_status = ?, last_error = ?, last_delivered_at = ? WHERE id = ?",
+        )
+        .bind(status)
+        .bind(error)
+        .bind(now_str())
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("record_webhook_delivery: {e}")))?;
         Ok(())
     }
 

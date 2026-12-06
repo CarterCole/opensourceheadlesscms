@@ -123,7 +123,7 @@ pub fn content_item_to_json(item: &ContentItem, denied_fields: &[String]) -> ser
     serde_json::Value::Object(map)
 }
 
-fn field_value_to_json(fv: &FieldValue) -> serde_json::Value {
+pub(crate) fn field_value_to_json(fv: &FieldValue) -> serde_json::Value {
     match fv {
         FieldValue::Text(s) => serde_json::Value::String(s.clone()),
         FieldValue::Number(n) => serde_json::to_value(n).unwrap_or(serde_json::Value::Null),

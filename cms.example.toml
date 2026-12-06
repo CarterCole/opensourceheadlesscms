@@ -67,6 +67,10 @@ local_dir = "./media"
 # login_max_failures = 5
 # login_account_max_failures = 20
 # login_lockout_seconds = 900
+# Let webhooks made in the admin UI call private/loopback addresses (SSRF guard; off by default).
+# webhook_allow_private_targets = false
+# Require a content API key (or a signed-in caller) on the public read API /api/v1/...
+# require_content_key = false
 
 # "Sign in with Kith" / any OpenID Connect provider (authorization code + PKCE, RS256 ID tokens).
 # Register {public_url}/api/auth/oidc/callback as a redirect URI on the provider.
@@ -87,3 +91,10 @@ local_dir = "./media"
 public_rps = 100
 graphql_rps = 30
 auth_rps = 5
+
+# Outgoing webhooks (more can be added in the admin UI). See README "Webhooks".
+# [[webhooks]]
+# url = "https://api.netlify.com/build_hooks/..."
+# events = ["*.published", "*.unpublished"]
+# secret = "a-long-random-string"
+# content_types = ["article"]

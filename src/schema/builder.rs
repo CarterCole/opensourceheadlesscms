@@ -426,7 +426,8 @@ pub fn build_schema(
         .field(content_list_field)
         .field(search_field)
         .field(globals_field)
-        .field(global_field);
+        .field(global_field)
+        .field(crate::schema::versions::versions_query());
     let query = match site_field {
         Some(f) => query.field(f),
         None => query,
@@ -474,6 +475,7 @@ pub fn build_schema(
                     id: item.id.clone(),
                     mutation_type: crate::core::MutationType::Created,
                     item: Some(json.clone()),
+                    previous_status: None,
                 });
                 Ok(Some(FieldValue::value(json_to_gql(&json))))
             })
@@ -539,6 +541,7 @@ pub fn build_schema(
                     id: item.id.clone(),
                     mutation_type: crate::core::MutationType::Updated,
                     item: Some(json.clone()),
+                    previous_status: Some(existing.status.clone()),
                 });
                 Ok(Some(FieldValue::value(json_to_gql(&json))))
             })
@@ -597,6 +600,7 @@ pub fn build_schema(
                     id: item.id.clone(),
                     mutation_type: crate::core::MutationType::Transitioned,
                     item: Some(json.clone()),
+                    previous_status: Some(current.status.clone()),
                 });
                 Ok(Some(FieldValue::value(json_to_gql(&json))))
             })
@@ -623,6 +627,7 @@ pub fn build_schema(
                     return Err(async_graphql::Error::new("forbidden"));
                 }
                 let id = ctx.args.try_get("id")?.string()?.to_string();
+                let previous_status = gql_ctx.store.get(&ct, &id).await.ok().map(|i| i.status);
                 gql_ctx
                     .store
                     .delete(&ct, &id)
@@ -634,6 +639,7 @@ pub fn build_schema(
                     id: id.clone(),
                     mutation_type: crate::core::MutationType::Deleted,
                     item: None,
+                    previous_status,
                 });
                 Ok(Some(FieldValue::value(Value::Boolean(true))))
             })
@@ -647,7 +653,9 @@ pub fn build_schema(
         .field(update_field)
         .field(transition_field)
         .field(delete_field)
-        .field(set_global_field);
+        .field(set_global_field)
+        .field(crate::schema::preview::create_preview_link_mutation())
+        .field(crate::schema::versions::restore_mutation());
 
     let (mutation_type_enum, content_event, subscription) =
         crate::schema::subscription::build_subscription();
@@ -656,6 +664,7 @@ pub fn build_schema(
         .register(Scalar::new("JSON"))
         .register(Scalar::new("DateTime"))
         .register(content_item)
+        .register(crate::schema::versions::version_type())
         .register(search_result)
         .register(global_type);
     // An object type with no fields is invalid GraphQL, so `Site` only exists with globals.
@@ -678,7 +687,7 @@ pub fn build_schema(
     Ok(schema)
 }
 
-fn gql_err(e: impl std::fmt::Display) -> async_graphql::Error {
+pub(crate) fn gql_err(e: impl std::fmt::Display) -> async_graphql::Error {
     async_graphql::Error::new(e.to_string())
 }
 
@@ -726,7 +735,7 @@ const MAX_PER_PAGE: u64 = 100;
 ///  * the caller may not write fields their role marks `write: false`;
 ///  * on workflow-governed types `status` can't be set directly (that would bypass the
 ///    transition rules) — it is dropped and must go through `transitionContent`.
-fn enforce_write_policy(
+pub(crate) fn enforce_write_policy(
     ctx: &SchemaContext,
     content_type: &str,
     action: Action,
@@ -821,7 +830,7 @@ fn validate_fields(
 /// `updateContent` replaces the whole field set, and clients only ever send back the fields
 /// they were allowed to read. Carry over stored values for fields the caller may not read or
 /// write so an edit by a restricted role can't silently erase them.
-fn preserve_restricted_fields(
+pub(crate) fn preserve_restricted_fields(
     ctx: &SchemaContext,
     content_type: &str,
     existing: &HashMap<String, CmsFieldValue>,
@@ -843,7 +852,7 @@ fn preserve_restricted_fields(
     }
 }
 
-fn get_denied(ctx: &SchemaContext, content_type: &str) -> Vec<String> {
+pub(crate) fn get_denied(ctx: &SchemaContext, content_type: &str) -> Vec<String> {
     match ctx
         .rbac
         .allowed_fields(&ctx.user_roles, content_type, Action::Read)
