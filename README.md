@@ -194,6 +194,45 @@ the default, and a definition's `storage:` overrides it:
 | `flatfile` | `<flatfile_dir>/<name>.<json\|yaml\|toml>` (`flatfile_format`). Hand edits and git are fine; files may hold just `value:` |
 | `redis` | Key `<redis_key_prefix><name>` in Redis or any Redis-protocol store (`redis_url` or `CMS_GLOBALS_REDIS_URL`) |
 
+## Webhooks
+
+The CMS can POST to a URL whenever content changes, for example to rebuild a static site or purge
+a CDN. Add hooks in the admin UI under *Settings → Webhooks* (or `POST /api/admin/webhooks`), or
+in `cms.toml`:
+
+```toml
+[[webhooks]]
+url = "https://api.netlify.com/build_hooks/..."
+events = ["*.published", "*.unpublished"]
+secret = "a-long-random-string"         # optional; signs requests
+content_types = ["article"]             # optional; default all
+```
+
+**Events** are `<type>.<event>` with `created`, `updated`, `deleted`, `transitioned`, `published`
+(entered the `published` state, including scheduled publishes) and `unpublished` (left it, or was
+deleted while published). Patterns: `*`, `article.*`, `*.published`, `article.updated`.
+
+**Payload** (`Content-Type: application/json`, headers `X-CMS-Event`, `X-CMS-Delivery`):
+
+```json
+{ "event": "article.published", "content_type": "article", "id": "…",
+  "previous_status": "approved", "item": { "id": "…", "status": "published", "fields": { … } },
+  "triggered_at": "2026-12-06T01:00:00Z" }
+```
+
+`item` holds only the fields the public can see. Requests time out after 10 s and are retried
+twice (after 5 s and 30 s) on network errors, `429` and `5xx`; redirects are not followed.
+
+**Verifying**: `X-CMS-Signature: t=<unix seconds>,sha256=<hex>`, where the hex is
+HMAC-SHA256 with the hook's secret over `"<t>.<raw body>"`. Admin-made hooks get a generated
+`whsec_…` secret, shown once. Reject old `t` values to stop replays.
+
+**Private targets**: hooks made in the admin UI/API can't call loopback, private or link-local
+addresses (an SSRF guard; addresses are checked on every delivery and the connection is pinned to
+the checked address). Set `[security] webhook_allow_private_targets = true` to allow it, for
+example in development. Hooks in `cms.toml` are always allowed. Managing hooks needs the
+`webhooks` resource in a role (`admin`'s `"*"` covers it).
+
 ## Draft previews
 
 The editor's *Preview* button makes a signed link to the item as it stands, in any workflow

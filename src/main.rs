@@ -182,9 +182,13 @@ async fn main() -> anyhow::Result<()> {
         build_schema(&config, ctx_template.clone()).map_err(|e| anyhow::anyhow!("schema: {e}"))?;
     info!("graphql schema built");
 
+    // Outgoing webhooks: deliver content events to [[webhooks]] and admin-made hooks.
+    opensourceheadlesscms::webhooks::spawn_worker(ctx_template.clone());
+
     // Scheduled publishing background task
     let sched_store = store.clone();
     let sched_cache = cache.clone();
+    let sched_events = events.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(60));
         loop {
@@ -192,14 +196,31 @@ async fn main() -> anyhow::Result<()> {
             match sched_store.list_scheduled_due(Utc::now()).await {
                 Ok(items) => {
                     for item in items {
-                        if let Err(e) = sched_store
+                        match sched_store
                             .transition(&item.content_type, &item.id, "published", "scheduler")
                             .await
                         {
-                            error!("auto-publish failed {}/{}: {e}", item.content_type, item.id);
-                        } else {
-                            info!("auto-published {}/{}", item.content_type, item.id);
-                            sched_cache.invalidate_prefix(&item.content_type).await;
+                            Err(e) => {
+                                error!("auto-publish failed {}/{}: {e}", item.content_type, item.id)
+                            }
+                            Ok(published) => {
+                                info!("auto-published {}/{}", item.content_type, item.id);
+                                sched_cache.invalidate_prefix(&item.content_type).await;
+                                // Subscribers and webhooks see scheduled publishes too.
+                                sched_events.publish(opensourceheadlesscms::core::ContentEvent {
+                                    content_type: published.content_type.clone(),
+                                    id: published.id.clone(),
+                                    mutation_type:
+                                        opensourceheadlesscms::core::MutationType::Transitioned,
+                                    item: Some(
+                                        opensourceheadlesscms::schema::resolvers::content_item_to_json(
+                                            &published,
+                                            &[],
+                                        ),
+                                    ),
+                                    previous_status: Some(item.status.clone()),
+                                });
+                            }
                         }
                     }
                 }
