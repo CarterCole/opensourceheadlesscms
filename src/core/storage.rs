@@ -109,16 +109,11 @@ pub trait ContentStore: Send + Sync {
     async fn touch_api_token(&self, token_hash: &str) -> Result<()>;
 
     // Media
-    async fn create_media(
-        &self,
-        filename: &str,
-        content_type: &str,
-        size: i64,
-        url: &str,
-        uploaded_by: &str,
-    ) -> Result<MediaItem>;
+    async fn create_media(&self, item: &MediaItem) -> Result<()>;
     async fn get_media(&self, id: &str) -> Result<MediaItem>;
     async fn list_media(&self, pagination: Pagination) -> Result<Vec<MediaItem>>;
+    async fn count_media(&self) -> Result<u64>;
+    /// `NotFound` if there is no such item.
     async fn delete_media(&self, id: &str) -> Result<()>;
 
     // Globals (used by the `database` globals backend)

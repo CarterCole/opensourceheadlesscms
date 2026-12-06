@@ -709,59 +709,70 @@ impl ContentStore for PostgresStore {
 
     // --- Media ---
 
-    async fn create_media(
-        &self,
-        filename: &str,
-        content_type: &str,
-        size: i64,
-        url: &str,
-        uploaded_by: &str,
-    ) -> Result<MediaItem, CmsError> {
-        let id = new_id();
-        let now = now_str();
-
-        sqlx::query(
-            "INSERT INTO _cms_media (id, filename, content_type, size, url, uploaded_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)"
-        )
-        .bind(&id).bind(filename).bind(content_type).bind(size).bind(url).bind(uploaded_by).bind(&now)
-        .execute(&self.pool).await
+    async fn create_media(&self, m: &MediaItem) -> Result<(), CmsError> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO _cms_media ({MEDIA_COLUMNS}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"
+        )))
+        .bind(&m.id)
+        .bind(&m.filename)
+        .bind(&m.content_type)
+        .bind(m.size)
+        .bind(&m.url)
+        .bind(&m.uploaded_by)
+        .bind(m.created_at.to_rfc3339())
+        .bind(&m.path)
+        .bind(m.width.map(i64::from))
+        .bind(m.height.map(i64::from))
+        .bind(serde_json::to_string(&m.sizes)?)
+        .bind(&m.alt)
+        .execute(&self.pool)
+        .await
         .map_err(|e| CmsError::Storage(format!("create_media: {e}")))?;
-
-        self.get_media(&id).await
+        Ok(())
     }
 
     async fn get_media(&self, id: &str) -> Result<MediaItem, CmsError> {
-        let row = sqlx::query_as::<_, (String, String, String, i64, String, String, String)>(
-            "SELECT id, filename, content_type, size, url, uploaded_by, created_at FROM _cms_media WHERE id = $1"
-        )
+        let row = sqlx::query_as::<_, MediaRow>(sqlx::AssertSqlSafe(format!(
+            "SELECT {MEDIA_COLUMNS} FROM _cms_media WHERE id = $1"
+        )))
         .bind(id)
-        .fetch_optional(&self.pool).await
+        .fetch_optional(&self.pool)
+        .await
         .map_err(|e| CmsError::Storage(format!("get_media: {e}")))?
         .ok_or_else(|| CmsError::NotFound(format!("media:{id}")))?;
-
-        row_to_media(&row.0, &row.1, &row.2, row.3, &row.4, &row.5, &row.6)
+        row_to_media(row)
     }
 
     async fn list_media(&self, pagination: Pagination) -> Result<Vec<MediaItem>, CmsError> {
         let offset = (pagination.page.saturating_sub(1)) * pagination.per_page;
-        let rows = sqlx::query_as::<_, (String, String, String, i64, String, String, String)>(
-            "SELECT id, filename, content_type, size, url, uploaded_by, created_at FROM _cms_media ORDER BY created_at DESC LIMIT $1 OFFSET $2"
-        )
-        .bind(pagination.per_page as i64).bind(offset as i64)
-        .fetch_all(&self.pool).await
+        let rows = sqlx::query_as::<_, MediaRow>(sqlx::AssertSqlSafe(format!(
+            "SELECT {MEDIA_COLUMNS} FROM _cms_media ORDER BY created_at DESC, id LIMIT $1 OFFSET $2"
+        )))
+        .bind(pagination.per_page as i64)
+        .bind(offset as i64)
+        .fetch_all(&self.pool)
+        .await
         .map_err(|e| CmsError::Storage(format!("list_media: {e}")))?;
+        rows.into_iter().map(row_to_media).collect()
+    }
 
-        rows.iter()
-            .map(|r| row_to_media(&r.0, &r.1, &r.2, r.3, &r.4, &r.5, &r.6))
-            .collect()
+    async fn count_media(&self) -> Result<u64, CmsError> {
+        let (n,) = sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM _cms_media")
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|e| CmsError::Storage(format!("count_media: {e}")))?;
+        Ok(n as u64)
     }
 
     async fn delete_media(&self, id: &str) -> Result<(), CmsError> {
-        sqlx::query("DELETE FROM _cms_media WHERE id = $1")
+        let res = sqlx::query("DELETE FROM _cms_media WHERE id = $1")
             .bind(id)
             .execute(&self.pool)
             .await
             .map_err(|e| CmsError::Storage(format!("delete_media: {e}")))?;
+        if res.rows_affected() == 0 {
+            return Err(CmsError::NotFound(format!("media:{id}")));
+        }
         Ok(())
     }
 

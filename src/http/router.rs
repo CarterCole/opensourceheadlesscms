@@ -6,7 +6,7 @@ use axum::{
     extract::DefaultBodyLimit,
     http::{header, HeaderName, HeaderValue, Method},
     middleware,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -27,6 +27,7 @@ use crate::http::{
         globals_js_handler, list_globals_handler,
     },
     graphql::{graphql_handler, graphql_playground_handler},
+    media::{delete_media_handler, list_media_handler, upload_media_handler},
     middleware::{jwt_auth_middleware, AuthMiddlewareState},
     oidc::{self, OidcClient, OidcState},
     openapi::ApiDoc,
@@ -153,10 +154,21 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         cookie_secure,
     });
 
+    let media_cfg = cfg.ctx_template.config().server.media.clone();
+    // Multipart framing on top of the file itself.
+    let media_limit = (media_cfg.max_upload_mb as usize) * 1024 * 1024 + 64 * 1024;
+
     let admin_api = Router::new()
         .route("/api/admin/config", get(admin_config_handler))
         .route("/api/admin/globals", get(admin_list_globals_handler))
         .route("/api/admin/globals/{slug}", put(admin_put_global_handler))
+        .route(
+            "/api/admin/media",
+            get(list_media_handler)
+                .post(upload_media_handler)
+                .layer(DefaultBodyLimit::max(media_limit)),
+        )
+        .route("/api/admin/media/{id}", delete(delete_media_handler))
         .with_state(RestState {
             store: cfg.store.clone(),
             cache: cfg.cache.clone(),
@@ -183,6 +195,21 @@ pub fn build_router(cfg: RouterConfig) -> Router {
             rate_limit_middleware,
         ))
         .layer(DefaultBodyLimit::max(1024 * 1024));
+
+    // Uploaded files (local storage). Never rendered as documents: no scripts, no sniffing.
+    if media_cfg.storage == "local" && media_cfg.public_url == "/media" {
+        let files = Router::new()
+            .nest_service("/media", ServeDir::new(&media_cfg.local_dir))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static("default-src 'none'; sandbox"),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            ));
+        router = router.merge(files);
+    }
 
     if let Some(cors) = cors_layer(&cfg.security.cors_allowed_origins) {
         router = router.layer(cors);

@@ -19,10 +19,12 @@ import {
   Link as LinkIcon,
   Unlink,
   Image as ImageIcon,
+  ImagePlus,
   Undo,
   Redo,
 } from 'lucide-react'
 import { htmlToMarkdown, markdownToHtml, sanitizeHtml } from './convert'
+import { pickImageFile, uploadMedia } from '../../lib/api'
 
 interface Props {
   value: string
@@ -191,6 +193,23 @@ function Toolbar({ editor }: { editor: Editor }) {
     editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
   }
 
+  const [uploading, setUploading] = useState(false)
+
+  const uploadImage = async () => {
+    const file = await pickImageFile()
+    if (!file) return
+    const alt = window.prompt('Alt text (describe the image for screen readers)') ?? ''
+    setUploading(true)
+    try {
+      const media = await uploadMedia(file, alt)
+      editor.chain().focus().setImage({ src: media.url, alt }).run()
+    } catch (e) {
+      window.alert(`Upload failed: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const addImage = () => {
     const input = window.prompt('Image URL')
     if (!input) return
@@ -253,7 +272,10 @@ function Toolbar({ editor }: { editor: Editor }) {
       <Btn title="Horizontal rule" onClick={() => c().setHorizontalRule().run()}>
         <Minus size={14} />
       </Btn>
-      <Btn title="Image" onClick={addImage}>
+      <Btn title={uploading ? 'Uploading…' : 'Upload image'} onClick={uploadImage} disabled={uploading}>
+        <ImagePlus size={14} />
+      </Btn>
+      <Btn title="Image from URL" onClick={addImage}>
         <ImageIcon size={14} />
       </Btn>
       <div className="ml-auto flex gap-0.5">
