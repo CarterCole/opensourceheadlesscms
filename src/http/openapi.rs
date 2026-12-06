@@ -95,6 +95,8 @@ impl Modify for BearerAuth {
         crate::http::rest::list_handler,
         crate::http::rest::get_by_slug_handler,
         crate::http::rest::search_handler,
+        crate::http::redirects::list_redirects_handler,
+        crate::http::redirects::resolve_redirect_handler,
         crate::http::globals::list_globals_handler,
         crate::http::globals::globals_js_handler,
         crate::http::globals::get_global_handler,

@@ -9,6 +9,7 @@ import ContentList from './pages/ContentList'
 import ContentEditor from './pages/ContentEditor'
 import Users from './pages/Users'
 import Globals from './pages/Globals'
+import Redirects from './pages/Redirects'
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const status = useAuthStore((s) => s.status)
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="content/:type" element={<ContentList />} />
           <Route path="content/:type/new" element={<ContentEditor />} />
           <Route path="content/:type/:id/edit" element={<ContentEditor />} />
+          <Route path="redirects" element={<Redirects />} />
           <Route path="users" element={<Users />} />
           <Route path="globals" element={<Globals />} />
           <Route path="globals/:slug" element={<Globals />} />

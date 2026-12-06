@@ -183,3 +183,42 @@ export function useAdminConfig(): { config: AdminConfig | null; isLoading: boole
 
   return { config, isLoading }
 }
+
+export interface RedirectRule {
+  from: string
+  to: string
+  permanent: boolean
+}
+
+export interface RedirectsResponse {
+  redirects: RedirectRule[]
+  updated_at: string | null
+  updated_by: string | null
+  can_edit: boolean
+}
+
+export async function getRedirects(): Promise<RedirectsResponse> {
+  return apiGet('/api/admin/redirects')
+}
+
+export class RedirectValidationError extends Error {
+  constructor(public errors: { index: number; error: string }[]) {
+    super('Some redirects are invalid')
+  }
+}
+
+export async function saveRedirects(redirects: RedirectRule[]): Promise<RedirectsResponse> {
+  const res = await fetch(`${API_BASE}/api/admin/redirects`, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ redirects }),
+  })
+  if (res.status === 401) sessionExpired()
+  if (res.status === 422) {
+    const body = (await res.json()) as { errors: { index: number; error: string }[] }
+    throw new RedirectValidationError(body.errors)
+  }
+  if (!res.ok) throw new Error((await res.text()) || `${res.status} ${res.statusText}`)
+  return res.json()
+}

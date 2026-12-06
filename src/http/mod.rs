@@ -5,6 +5,7 @@ pub mod middleware;
 pub mod oidc;
 pub mod openapi;
 pub mod ratelimit;
+pub mod redirects;
 pub mod rest;
 pub mod router;
 pub mod subscriptions;
