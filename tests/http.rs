@@ -68,6 +68,7 @@ async fn build_test_app() -> (axum::Router, String) {
             security: Default::default(),
             oidc: None,
             globals: Default::default(),
+            site: Default::default(),
         },
         content_types: HashMap::new(),
         workflows: HashMap::new(),

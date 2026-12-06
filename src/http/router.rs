@@ -139,6 +139,8 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         .route("/api/v1/preview/{token}", get(preview_handler))
         .route("/api/v1/{type}", get(list_handler))
         .route("/api/v1/{type}/{slug}", get(get_by_slug_handler))
+        .route("/sitemap.xml", get(super::seo::sitemap_handler))
+        .route("/rss/{type}", get(super::seo::rss_handler))
         .with_state(rest_state);
 
     let auth_router = Router::new()

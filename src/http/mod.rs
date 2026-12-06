@@ -10,6 +10,7 @@ pub mod preview;
 pub mod ratelimit;
 pub mod rest;
 pub mod router;
+pub mod seo;
 pub mod subscriptions;
 pub mod webhooks;
 

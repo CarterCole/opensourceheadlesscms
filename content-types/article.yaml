@@ -25,6 +25,10 @@ fields:
       read: [admin]
       write: [admin]
 workflow: editorial
+seo:
+  url: /blog/{slug}
+  fields: true
+  feed: true
 # Where the editor's Preview button goes ({token}, {slug}, {id}, {type}); the frontend
 # fetches /api/v1/preview/{token}. Without it, Preview opens that API URL directly.
 # preview_url: https://www.example.com/preview/{token}

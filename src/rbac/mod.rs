@@ -189,6 +189,7 @@ mod tests {
                 security: Default::default(),
                 oidc: None,
                 globals: Default::default(),
+                site: Default::default(),
             },
             content_types: HashMap::new(),
             workflows: HashMap::new(),
@@ -336,6 +337,7 @@ mod tests {
             fields: vec![],
             workflow: Some("editorial".into()),
             searchable: false,
+            seo: Default::default(),
             preview_url: None,
         };
 

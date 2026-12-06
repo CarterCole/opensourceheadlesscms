@@ -60,6 +60,7 @@ fn config() -> CmsConfig {
         ],
         workflow: Some("editorial".into()),
         searchable: true,
+        seo: Default::default(),
         preview_url: None,
     };
     article.fields[0].required = true; // title
@@ -129,6 +130,7 @@ fn config() -> CmsConfig {
             security: Default::default(),
             oidc: None,
             globals: Default::default(),
+            site: Default::default(),
         },
         content_types: HashMap::from([("article".to_string(), article)]),
         workflows: HashMap::from([("editorial".to_string(), workflow)]),
