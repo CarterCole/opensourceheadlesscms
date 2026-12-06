@@ -194,6 +194,20 @@ the default, and a definition's `storage:` overrides it:
 | `flatfile` | `<flatfile_dir>/<name>.<json\|yaml\|toml>` (`flatfile_format`). Hand edits and git are fine; files may hold just `value:` |
 | `redis` | Key `<redis_key_prefix><name>` in Redis or any Redis-protocol store (`redis_url` or `CMS_GLOBALS_REDIS_URL`) |
 
+## Revision history
+
+Every save keeps the previous version of an item. In the admin UI, open an item and click
+*History* to see earlier versions, which fields differ from now, and restore one. Over GraphQL:
+
+```graphql
+{ contentVersions(type: "article", id: "…") { version status createdBy createdAt fields } }
+mutation { restoreContentVersion(type: "article", id: "…", version: 3) { version fields } }
+```
+
+Both need `read` and `update` on the type. A restore copies that version's fields into a new
+version, so nothing is lost; it never changes the workflow state (restoring an old draft doesn't
+unpublish a live item), and fields the caller can't read or write keep their current values.
+
 ## Configuration
 
 Server config lives in a TOML file (`cms.example.toml` / `cms.postgres.toml`), pointed to via `CMS_CONFIG_PATH`. Content types, workflows, roles and globals are defined under `content-types/`, `workflows/`, `roles/` and `globals/` respectively.
