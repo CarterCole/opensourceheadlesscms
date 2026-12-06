@@ -8,6 +8,7 @@ pub mod oidc;
 pub mod openapi;
 pub mod preview;
 pub mod ratelimit;
+pub mod redirects;
 pub mod rest;
 pub mod router;
 pub mod seo;

@@ -6,6 +6,7 @@ pub mod globals;
 pub mod http;
 pub mod media;
 pub mod rbac;
+pub mod redirects;
 pub mod schema;
 pub mod webhooks;
 

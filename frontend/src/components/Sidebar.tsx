@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useAdminConfig } from '../lib/api'
-import { LayoutDashboard, FileText, Users, Loader2, SlidersHorizontal, Webhook, KeyRound, Image } from 'lucide-react'
+import { LayoutDashboard, FileText, Users, Loader2, SlidersHorizontal, Webhook, KeyRound, Image, CornerUpRight } from 'lucide-react'
 
 export default function Sidebar() {
   const { pathname } = useLocation()
@@ -68,6 +68,10 @@ export default function Sidebar() {
           <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
             Settings
           </p>
+          <Link to="/redirects" className={linkClass('/redirects')}>
+            <CornerUpRight size={16} />
+            Redirects
+          </Link>
           <Link to="/media" className={linkClass('/media')}>
             <Image size={16} />
             Media

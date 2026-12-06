@@ -124,6 +124,20 @@ Users are matched by their **verified email**; see [SECURITY.md](SECURITY.md#aut
 for what that trusts. The sign-in ends in the same session cookie as the password login, which
 keeps working.
 
+## Redirects
+
+Editors with the `redirects` permission (admins by default) manage redirect rules on the
+**Redirects** page. The CMS doesn't serve your site, so your frontend applies them: fetch the whole
+list from `GET /api/v1/redirects` at build time or in edge middleware, or look up one path with
+`GET /api/v1/redirects/resolve?path=/old-post`, which returns `{"to": "/new-post", "status": 301}`
+or 404.
+
+A rule's `from` is an exact path (`/old-post`; a trailing slash doesn't matter) or a prefix ending
+in `*` (`/blog/*`). A `*` in `to` receives whatever the wildcard matched, so `/blog/*` →
+`/posts/*` sends `/blog/2024/hi` to `/posts/2024/hi`. Exact rules win, then the longest prefix,
+and the query string is carried over. Targets must be site paths or http(s) URLs. Regular
+expressions aren't supported, so no rule can make matching slow.
+
 ## SEO, sitemap and RSS
 
 Give a content type a public URL pattern and it shows up in `/sitemap.xml`. Add `feed: true`

@@ -136,6 +136,14 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         .route("/api/v1/globals", get(list_globals_handler))
         .route("/api/v1/globals.js", get(globals_js_handler))
         .route("/api/v1/globals/{slug}", get(get_global_handler))
+        .route(
+            "/api/v1/redirects",
+            get(super::redirects::list_redirects_handler),
+        )
+        .route(
+            "/api/v1/redirects/resolve",
+            get(super::redirects::resolve_redirect_handler),
+        )
         .route("/api/v1/preview/{token}", get(preview_handler))
         .route("/api/v1/{type}", get(list_handler))
         .route("/api/v1/{type}/{slug}", get(get_by_slug_handler))
@@ -172,6 +180,11 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         .route("/api/admin/config", get(admin_config_handler))
         .route("/api/admin/globals", get(admin_list_globals_handler))
         .route("/api/admin/globals/{slug}", put(admin_put_global_handler))
+        .route(
+            "/api/admin/redirects",
+            get(super::redirects::admin_get_redirects_handler)
+                .put(super::redirects::admin_put_redirects_handler),
+        )
         .route(
             "/api/admin/media",
             get(list_media_handler)
