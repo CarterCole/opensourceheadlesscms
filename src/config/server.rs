@@ -272,6 +272,10 @@ pub struct SecurityConfig {
     /// Window for counting failures, and how long a lockout lasts, in seconds.
     #[serde(default = "default_login_lockout")]
     pub login_lockout_seconds: u64,
+    /// Require a content API key (or a signed-in caller) on the public read API
+    /// (`/api/v1/...`). Off by default: published content is readable by anyone.
+    #[serde(default)]
+    pub require_content_key: bool,
 }
 
 impl Default for SecurityConfig {
@@ -284,6 +288,7 @@ impl Default for SecurityConfig {
             login_max_failures: default_login_max_failures(),
             login_account_max_failures: default_login_account_max_failures(),
             login_lockout_seconds: default_login_lockout(),
+            require_content_key: false,
         }
     }
 }
