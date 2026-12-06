@@ -101,7 +101,7 @@ async fn published(
     ctx: &SchemaContext,
     content_type: &str,
     max: usize,
-) -> Result<Vec<ContentItem>, Response> {
+) -> Result<Vec<ContentItem>, StatusCode> {
     // Output is publicly cached, so always the anonymous view, whoever asks.
     let denied = public_denied_fields(ctx, content_type);
     let mut out = vec![];
@@ -117,7 +117,7 @@ async fn published(
         };
         let res = state.store.list(content_type, q).await.map_err(|e| {
             tracing::error!("seo list {content_type}: {e}");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            StatusCode::INTERNAL_SERVER_ERROR
         })?;
         let n = res.items.len();
         for mut item in res.items {
@@ -195,7 +195,7 @@ pub async fn sitemap_handler(
         let pattern = ct.seo.url.as_deref().unwrap_or_default();
         let items = match published(&state, &ctx, &ct.name, SITEMAP_MAX - count).await {
             Ok(items) => items,
-            Err(r) => return r,
+            Err(s) => return s.into_response(),
         };
         for item in items {
             let Some(url) = item_url(pattern, site, &item) else {
@@ -268,7 +268,7 @@ pub async fn rss_handler(
     let site = config.server.site.url.as_deref();
     let mut items = match published(&state, &ctx, &content_type, FEED_SCAN_MAX).await {
         Ok(items) => items,
-        Err(r) => return r,
+        Err(s) => return s.into_response(),
     };
     items.sort_by_key(|i| std::cmp::Reverse(pub_date(i)));
     items.truncate(ct.seo.feed_limit.clamp(1, 100) as usize);
