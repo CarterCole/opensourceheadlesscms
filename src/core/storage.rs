@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use crate::core::error::Result;
 use crate::core::types::{
-    ContentItem, ContentVersion, FieldValue, MediaItem, Pagination, SearchResult, StoredGlobal,
-    User, Webhook,
+    ApiTokenInfo, ContentItem, ContentVersion, FieldValue, MediaItem, Pagination, SearchResult,
+    StoredGlobal, User, Webhook,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -105,7 +105,10 @@ pub trait ContentStore: Send + Sync {
         expires_at: Option<DateTime<Utc>>,
     ) -> Result<String>;
     async fn get_user_by_token_hash(&self, token_hash: &str) -> Result<(User, Vec<String>)>;
-    async fn revoke_api_token(&self, id: &str) -> Result<()>;
+    /// Keys owned by `user_id`, newest first.
+    async fn list_api_tokens(&self, user_id: &str) -> Result<Vec<ApiTokenInfo>>;
+    /// Delete one of `user_id`'s keys; `NotFound` if they hold no key with that id.
+    async fn revoke_api_token(&self, id: &str, user_id: &str) -> Result<()>;
     async fn touch_api_token(&self, token_hash: &str) -> Result<()>;
 
     // Webhooks (admin-managed)

@@ -277,6 +277,10 @@ pub struct SecurityConfig {
     /// Off by default (SSRF guard). Hooks in `cms.toml` are always allowed.
     #[serde(default)]
     pub webhook_allow_private_targets: bool,
+    /// Require a content API key (or a signed-in caller) on the public read API
+    /// (`/api/v1/...`). Off by default: published content is readable by anyone.
+    #[serde(default)]
+    pub require_content_key: bool,
 }
 
 impl Default for SecurityConfig {
@@ -290,6 +294,7 @@ impl Default for SecurityConfig {
             login_account_max_failures: default_login_account_max_failures(),
             login_lockout_seconds: default_login_lockout(),
             webhook_allow_private_targets: false,
+            require_content_key: false,
         }
     }
 }

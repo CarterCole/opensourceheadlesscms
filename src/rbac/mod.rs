@@ -336,6 +336,7 @@ mod tests {
             fields: vec![],
             workflow: Some("editorial".into()),
             searchable: false,
+            preview_url: None,
         };
 
         let mut config = make_config_with_roles(vec![]);

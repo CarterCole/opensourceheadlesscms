@@ -233,6 +233,78 @@ the checked address). Set `[security] webhook_allow_private_targets = true` to a
 example in development. Hooks in `cms.toml` are always allowed. Managing hooks needs the
 `webhooks` resource in a role (`admin`'s `"*"` covers it).
 
+## Draft previews
+
+The editor's *Preview* button makes a signed link to the item as it stands, in any workflow
+state, valid for 7 days. Anyone holding it can read that one item; nothing else is unlocked.
+It shows the fields the public would see once published, and is never cached.
+
+Point the link at your frontend with `preview_url` in the content type YAML (placeholders
+`{token}`, `{slug}`, `{id}`, `{type}`); the frontend's preview page then fetches the item:
+
+```yaml
+preview_url: https://www.example.com/preview/{token}
+```
+
+```js
+const item = await fetch(`${CMS}/api/v1/preview/${token}`).then(r => r.json())
+```
+
+Without `preview_url`, Preview opens the API URL directly. Links can also be made over GraphQL
+(`createPreviewLink(type:, id:, expiresInHours:)`, up to 720 hours) by anyone with `read` and
+`update` on the type. Preview tokens are signed with a key derived from `jwt_secret`, so rotating
+the secret revokes every link, and a preview token can never be used as a login. A content type
+named `preview` would be shadowed by this route.
+
+## Revision history
+
+Every save keeps the previous version of an item. In the admin UI, open an item and click
+*History* to see earlier versions, which fields differ from now, and restore one. Over GraphQL:
+
+```graphql
+{ contentVersions(type: "article", id: "…") { version status createdBy createdAt fields } }
+mutation { restoreContentVersion(type: "article", id: "…", version: 3) { version fields } }
+```
+
+Both need `read` and `update` on the type. A restore copies that version's fields into a new
+version, so nothing is lost; it never changes the workflow state (restoring an old draft doesn't
+unpublish a live item), and fields the caller can't read or write keep their current values.
+
+## API keys
+
+Websites, build steps and scripts authenticate with API keys instead of a user's password.
+Make them in the admin UI under *Settings → API keys*, or with `POST /api/admin/api-keys`
+from a signed-in session. A key is shown once, when it is made; only its SHA-256 hash is stored.
+
+| Kind | Prefix | What it can do |
+|---|---|---|
+| `content` | `cms_c_` | Read-only: exactly what an anonymous visitor sees (published content, public globals). Safe to ship in a browser bundle. |
+| `admin` | `cms_a_` | Acts as the user who made it, limited to the roles picked for it. Each request uses only the roles its owner **still** holds. For CI and scripts; keep it secret. |
+
+```bash
+# make a key (signed-in session; admin keys take "roles": [...], default all of yours)
+curl -X POST https://cms.example.com/api/admin/api-keys -H 'content-type: application/json' \
+  -b cms_session=... -d '{"name":"Marketing site","kind":"content","expires_in_days":365}'
+
+# use it
+curl https://cms.example.com/api/v1/article -H 'Authorization: Bearer cms_c_...'
+curl 'https://cms.example.com/api/v1/article?key=cms_c_...'     # content keys only
+```
+
+`GET /api/admin/api-keys` lists your keys (never the secret) with when each was last used, and
+`DELETE /api/admin/api-keys/<id>` revokes one. Keys can't make or revoke keys. An unknown, revoked
+or expired key gets `401` rather than being treated as anonymous, so a misconfigured site fails
+loudly. Making keys needs `create` on the `api_keys` resource in a role file (`admin`'s `"*"`
+covers it):
+
+```yaml
+permissions:
+  api_keys: { create: true }
+```
+
+Set `[security] require_content_key = true` to make the public read API (`/api/v1/...`) need a
+content key or a signed-in caller.
+
 ## Configuration
 
 Server config lives in a TOML file (`cms.example.toml` / `cms.postgres.toml`), pointed to via `CMS_CONFIG_PATH`. Content types, workflows, roles and globals are defined under `content-types/`, `workflows/`, `roles/` and `globals/` respectively.

@@ -61,6 +61,7 @@ fn config() -> CmsConfig {
         ],
         workflow: Some("editorial".into()),
         searchable: true,
+        preview_url: None,
     };
     article.fields[0].required = true; // title
     let workflow = WorkflowConfig {

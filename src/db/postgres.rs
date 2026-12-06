@@ -1,6 +1,6 @@
 use crate::core::{
-    CmsError, ContentData, ContentItem, ContentStore, ContentVersion, ListQuery, MediaItem,
-    Pagination, SearchResult, User, Webhook,
+    ApiTokenInfo, CmsError, ContentData, ContentItem, ContentStore, ContentVersion, ListQuery,
+    MediaItem, Pagination, SearchResult, User, Webhook,
 };
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -28,7 +28,8 @@ impl PostgresStore {
     async fn snapshot_version(&self, item: &ContentItem) -> Result<(), CmsError> {
         let id = new_id();
         let fields_json = serde_json::to_string(&item.fields)?;
-        let created_at = now_str();
+        // The version existed from the item's last update until now.
+        let created_at = item.updated_at.to_rfc3339();
 
         sqlx::query(
             "INSERT INTO _cms_content_versions (id, content_id, content_type, version, fields, status, created_by, created_at)
@@ -40,7 +41,7 @@ impl PostgresStore {
         .bind(item.version as i64)
         .bind(&fields_json)
         .bind(&item.status)
-        .bind(&item.created_by)
+        .bind(&item.updated_by)
         .bind(&created_at)
         .execute(&self.pool)
         .await
@@ -394,7 +395,7 @@ impl ContentStore for PostgresStore {
         let fields = serde_json::from_str(&v.0)?;
         let data = ContentData {
             fields,
-            status: Some(v.1),
+            status: None,
             scheduled_at: None,
         };
         self.update(content_type, id, data, by_user).await
@@ -687,12 +688,54 @@ impl ContentStore for PostgresStore {
         Ok((user, scopes))
     }
 
-    async fn revoke_api_token(&self, id: &str) -> Result<(), CmsError> {
-        sqlx::query("DELETE FROM _cms_api_tokens WHERE id = $1")
+    async fn list_api_tokens(&self, user_id: &str) -> Result<Vec<ApiTokenInfo>, CmsError> {
+        let rows = sqlx::query_as::<
+            _,
+            (
+                String,
+                String,
+                String,
+                String,
+                Option<String>,
+                Option<String>,
+                String,
+            ),
+        >(
+            "SELECT id, name, user_id, scopes, expires_at, last_used, created_at
+             FROM _cms_api_tokens WHERE user_id = $1 ORDER BY created_at DESC",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| CmsError::Storage(format!("list_api_tokens: {e}")))?;
+
+        rows.into_iter()
+            .map(
+                |(id, name, user_id, scopes, expires_at, last_used, created_at)| {
+                    Ok(ApiTokenInfo {
+                        id,
+                        name,
+                        user_id,
+                        scopes: serde_json::from_str(&scopes)?,
+                        expires_at: expires_at.as_deref().map(parse_dt).transpose()?,
+                        last_used: last_used.as_deref().map(parse_dt).transpose()?,
+                        created_at: parse_dt(&created_at)?,
+                    })
+                },
+            )
+            .collect()
+    }
+
+    async fn revoke_api_token(&self, id: &str, user_id: &str) -> Result<(), CmsError> {
+        let res = sqlx::query("DELETE FROM _cms_api_tokens WHERE id = $1 AND user_id = $2")
             .bind(id)
+            .bind(user_id)
             .execute(&self.pool)
             .await
             .map_err(|e| CmsError::Storage(format!("revoke_api_token: {e}")))?;
+        if res.rows_affected() == 0 {
+            return Err(CmsError::NotFound(format!("api_key:{id}")));
+        }
         Ok(())
     }
 

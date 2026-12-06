@@ -57,7 +57,7 @@ pub fn public_denied_fields(ctx: &SchemaContext, content_type: &str) -> Vec<Stri
     denied
 }
 
-fn strip_denied(item: &mut ContentItem, denied: &[String]) {
+pub(crate) fn strip_denied(item: &mut ContentItem, denied: &[String]) {
     item.fields.retain(|k, _| !denied.contains(k));
 }
 
@@ -288,6 +288,7 @@ pub async fn admin_config_handler(Extension(ctx): Extension<SchemaContext>) -> R
                     "label": f.label,
                 })).collect::<Vec<_>>(),
                 "workflow": ct.workflow,
+                "has_preview_url": ct.preview_url.is_some(),
             })
         })
         .collect();

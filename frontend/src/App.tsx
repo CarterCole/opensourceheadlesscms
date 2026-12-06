@@ -10,6 +10,7 @@ import ContentEditor from './pages/ContentEditor'
 import Users from './pages/Users'
 import Globals from './pages/Globals'
 import Webhooks from './pages/Webhooks'
+import ApiKeys from './pages/ApiKeys'
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const status = useAuthStore((s) => s.status)
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="content/:type/:id/edit" element={<ContentEditor />} />
           <Route path="users" element={<Users />} />
           <Route path="webhooks" element={<Webhooks />} />
+          <Route path="api-keys" element={<ApiKeys />} />
           <Route path="globals" element={<Globals />} />
           <Route path="globals/:slug" element={<Globals />} />
         </Route>

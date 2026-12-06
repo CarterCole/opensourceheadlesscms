@@ -69,6 +69,8 @@ local_dir = "./media"
 # login_lockout_seconds = 900
 # Let webhooks made in the admin UI call private/loopback addresses (SSRF guard; off by default).
 # webhook_allow_private_targets = false
+# Require a content API key (or a signed-in caller) on the public read API /api/v1/...
+# require_content_key = false
 
 # "Sign in with Kith" / any OpenID Connect provider (authorization code + PKCE, RS256 ID tokens).
 # Register {public_url}/api/auth/oidc/callback as a redirect URI on the provider.
