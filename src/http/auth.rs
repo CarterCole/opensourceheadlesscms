@@ -238,7 +238,8 @@ pub async fn logout_handler(
     State(state): State<AuthState>,
     Extension(ctx): Extension<SchemaContext>,
 ) -> Response {
-    if let Some(user_id) = ctx.user_id.as_deref() {
+    // An admin API key is not a session: it can't sign its owner out everywhere.
+    if let Some(user_id) = ctx.user_id.as_deref().filter(|_| !ctx.via_api_key) {
         if let Err(e) = state.store.bump_session_epoch(user_id).await {
             tracing::error!("logout: bump_session_epoch: {e}");
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
