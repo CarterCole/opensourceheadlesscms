@@ -17,6 +17,17 @@ type ContentItem {
 	fields: JSON!
 }
 
+"""
+An earlier version of a content item
+"""
+type ContentVersion {
+	version: Int!
+	status: String!
+	createdBy: String!
+	createdAt: DateTime!
+	fields: JSON!
+}
+
 scalar DateTime
 
 type Global {
@@ -41,6 +52,14 @@ type Mutation {
 	transitionContent(type: String!, id: ID!, toState: String!): ContentItem!
 	deleteContent(type: String!, id: ID!): Boolean!
 	setGlobal(slug: String, name: String, value: JSON!): Global!
+	"""
+	A signed link that shows one item, in any state, to anyone holding it until it expires. Returns { token, apiUrl, previewUrl, expiresAt }; previewUrl uses the type's preview_url.
+	"""
+	createPreviewLink(type: String!, id: ID!, expiresInHours: Int): JSON!
+	"""
+	Restore an earlier version's fields as a new version; the workflow state is kept
+	"""
+	restoreContentVersion(type: String!, id: ID!, version: Int!): ContentItem!
 }
 
 enum MutationType {
@@ -52,10 +71,23 @@ enum MutationType {
 
 type Query {
 	content(type: String!, id: ID, slug: String): ContentItem
-	contentList(type: String!, status: String, page: Int, perPage: Int): [ContentItem!]!
+	contentList(		type: String!,		status: String,		page: Int,		perPage: Int,
+		"""
+		Filter, same language as the REST `filter` parameter
+		"""
+		filter: String,
+		"""
+		Sort, e.g. `title asc,updated_at desc`
+		"""
+		order: String
+	): [ContentItem!]!
 	search(query: String!, contentType: String, page: Int): [SearchResult!]!
 	globals(slugs: [String], names: [String]): [Global!]!
 	global(slug: String, name: String): Global
+	"""
+	Earlier versions of an item, newest first (needs read and update on the type)
+	"""
+	contentVersions(type: String!, id: ID!): [ContentVersion!]!
 	"""
 	Site-wide globals, one field per global (camelCase of its slug)
 	"""

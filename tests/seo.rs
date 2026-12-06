@@ -60,6 +60,7 @@ fn config() -> CmsConfig {
         ],
         workflow: Some("editorial".into()),
         searchable: true,
+        preview_url: None,
         seo: Default::default(),
     };
     article.fields[0].required = true; // title

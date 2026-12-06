@@ -15,6 +15,8 @@ pub struct ContentEvent {
     pub mutation_type: MutationType,
     /// Unfiltered snapshot of the item (as produced by `content_item_to_json`); `None` only for `Deleted`.
     pub item: Option<serde_json::Value>,
+    /// Workflow state before the change, when known (set for `Updated`, `Transitioned`, `Deleted`).
+    pub previous_status: Option<String>,
 }
 
 /// Broadcasts content mutation events to any number of GraphQL subscribers.

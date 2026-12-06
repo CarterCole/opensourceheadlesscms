@@ -9,3 +9,8 @@ permissions:
       internal_notes:
         read: false
         write: false
+  media:
+    create: true
+    read: true
+    update: false
+    delete: false

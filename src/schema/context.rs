@@ -17,6 +17,8 @@ pub struct SchemaContext {
     pub globals: Arc<GlobalsService>,
     pub user_id: Option<String>,
     pub user_roles: Vec<String>,
+    /// The caller authenticated with an admin API key rather than a session.
+    pub via_api_key: bool,
 }
 
 impl SchemaContext {
@@ -36,6 +38,7 @@ impl SchemaContext {
             events,
             user_id: None,
             user_roles: vec![],
+            via_api_key: false,
         }
     }
 

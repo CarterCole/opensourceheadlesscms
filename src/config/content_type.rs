@@ -68,6 +68,11 @@ pub struct ContentTypeConfig {
     /// Public URLs, sitemap, RSS and standard SEO fields. Absent = none of those.
     #[serde(default)]
     pub seo: SeoConfig,
+    /// Frontend URL for previewing a draft, e.g. `https://example.com/preview/{token}`.
+    /// Placeholders: `{token}`, `{id}`, `{slug}`, `{type}`. Absent = previews go to the
+    /// API's own `/api/v1/preview/{token}`.
+    #[serde(default)]
+    pub preview_url: Option<String>,
 }
 
 /// How a content type appears on the public site.

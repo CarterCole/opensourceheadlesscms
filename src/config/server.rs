@@ -226,6 +226,7 @@ fn default_roles_dir() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WebhookConfig {
     pub url: String,
+    /// Event patterns: `*`, `article.*`, `*.published`, `article.updated`.
     pub events: Vec<String>,
     pub secret: Option<String>,
     #[serde(default)]
@@ -289,6 +290,14 @@ pub struct SecurityConfig {
     /// Window for counting failures, and how long a lockout lasts, in seconds.
     #[serde(default = "default_login_lockout")]
     pub login_lockout_seconds: u64,
+    /// Let webhooks made in the admin UI/API call private, loopback or link-local addresses.
+    /// Off by default (SSRF guard). Hooks in `cms.toml` are always allowed.
+    #[serde(default)]
+    pub webhook_allow_private_targets: bool,
+    /// Require a content API key (or a signed-in caller) on the public read API
+    /// (`/api/v1/...`). Off by default: published content is readable by anyone.
+    #[serde(default)]
+    pub require_content_key: bool,
 }
 
 impl Default for SecurityConfig {
@@ -301,6 +310,8 @@ impl Default for SecurityConfig {
             login_max_failures: default_login_max_failures(),
             login_account_max_failures: default_login_account_max_failures(),
             login_lockout_seconds: default_login_lockout(),
+            webhook_allow_private_targets: false,
+            require_content_key: false,
         }
     }
 }
@@ -318,7 +329,7 @@ fn default_login_lockout() -> u64 {
     15 * 60
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MediaConfig {
     #[serde(default = "default_media_storage")]
     pub storage: String,
@@ -326,6 +337,40 @@ pub struct MediaConfig {
     pub local_dir: String,
     pub s3_bucket: Option<String>,
     pub s3_region: Option<String>,
+    /// URL prefix uploads are served under (`local` storage serves them at `/media`).
+    /// Set it to a CDN origin that fronts `local_dir` if you have one.
+    #[serde(default = "default_media_public_url")]
+    pub public_url: String,
+    /// Largest upload accepted, in megabytes.
+    #[serde(default = "default_max_upload_mb")]
+    pub max_upload_mb: u32,
+    /// Widths (px) of the resized copies made for JPEG, PNG and WebP uploads.
+    #[serde(default = "default_image_sizes")]
+    pub image_sizes: Vec<u32>,
+}
+
+impl Default for MediaConfig {
+    fn default() -> Self {
+        Self {
+            storage: default_media_storage(),
+            local_dir: default_media_dir(),
+            s3_bucket: None,
+            s3_region: None,
+            public_url: default_media_public_url(),
+            max_upload_mb: default_max_upload_mb(),
+            image_sizes: default_image_sizes(),
+        }
+    }
+}
+
+fn default_media_public_url() -> String {
+    "/media".to_string()
+}
+fn default_max_upload_mb() -> u32 {
+    20
+}
+fn default_image_sizes() -> Vec<u32> {
+    vec![300, 600, 1000, 1600, 2000]
 }
 
 fn default_media_storage() -> String {

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use crate::core::error::Result;
 use crate::core::types::{
-    ContentItem, ContentVersion, FieldValue, MediaItem, Pagination, SearchResult, StoredGlobal,
-    User,
+    ApiTokenInfo, ContentItem, ContentVersion, FieldValue, MediaItem, Pagination, SearchResult,
+    StoredGlobal, User, Webhook,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -15,6 +15,10 @@ pub struct ListQuery {
     pub created_by: Option<String>,
     pub tag: Option<String>,
     pub pagination: Option<Pagination>,
+    /// Content API filter (already checked against the type's readable fields).
+    pub filter: Option<crate::core::filter::Filter>,
+    /// Sort order; empty = newest `updated_at` first.
+    pub order: Vec<crate::core::filter::OrderBy>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,20 +109,30 @@ pub trait ContentStore: Send + Sync {
         expires_at: Option<DateTime<Utc>>,
     ) -> Result<String>;
     async fn get_user_by_token_hash(&self, token_hash: &str) -> Result<(User, Vec<String>)>;
-    async fn revoke_api_token(&self, id: &str) -> Result<()>;
+    /// Keys owned by `user_id`, newest first.
+    async fn list_api_tokens(&self, user_id: &str) -> Result<Vec<ApiTokenInfo>>;
+    /// Delete one of `user_id`'s keys; `NotFound` if they hold no key with that id.
+    async fn revoke_api_token(&self, id: &str, user_id: &str) -> Result<()>;
     async fn touch_api_token(&self, token_hash: &str) -> Result<()>;
 
-    // Media
-    async fn create_media(
+    // Webhooks (admin-managed)
+    async fn list_webhooks(&self) -> Result<Vec<Webhook>>;
+    async fn create_webhook(&self, hook: &Webhook) -> Result<()>;
+    async fn delete_webhook(&self, id: &str) -> Result<()>;
+    /// Record the outcome of the latest delivery attempt.
+    async fn record_webhook_delivery(
         &self,
-        filename: &str,
-        content_type: &str,
-        size: i64,
-        url: &str,
-        uploaded_by: &str,
-    ) -> Result<MediaItem>;
+        id: &str,
+        status: Option<i32>,
+        error: Option<&str>,
+    ) -> Result<()>;
+
+    // Media
+    async fn create_media(&self, item: &MediaItem) -> Result<()>;
     async fn get_media(&self, id: &str) -> Result<MediaItem>;
     async fn list_media(&self, pagination: Pagination) -> Result<Vec<MediaItem>>;
+    async fn count_media(&self) -> Result<u64>;
+    /// `NotFound` if there is no such item.
     async fn delete_media(&self, id: &str) -> Result<()>;
 
     // Globals (used by the `database` globals backend)

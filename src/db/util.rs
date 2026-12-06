@@ -68,23 +68,53 @@ pub fn row_to_user(
     })
 }
 
-pub fn row_to_media(
-    id: &str,
-    filename: &str,
-    content_type: &str,
-    size: i64,
-    url: &str,
-    uploaded_by: &str,
-    created_at: &str,
-) -> Result<MediaItem, CmsError> {
-    Ok(MediaItem {
-        id: id.to_string(),
-        filename: filename.to_string(),
-        content_type: content_type.to_string(),
+/// Columns of `_cms_media` in the order `MEDIA_COLUMNS` lists them.
+pub type MediaRow = (
+    String,
+    String,
+    String,
+    i64,
+    String,
+    String,
+    String,
+    String,
+    Option<i64>,
+    Option<i64>,
+    String,
+    Option<String>,
+);
+
+pub const MEDIA_COLUMNS: &str =
+    "id, filename, content_type, size, url, uploaded_by, created_at, path, width, height, sizes, alt";
+
+pub fn row_to_media(r: MediaRow) -> Result<MediaItem, CmsError> {
+    let (
+        id,
+        filename,
+        content_type,
         size,
-        url: url.to_string(),
-        uploaded_by: uploaded_by.to_string(),
-        created_at: parse_dt(created_at)?,
+        url,
+        uploaded_by,
+        created_at,
+        path,
+        width,
+        height,
+        sizes,
+        alt,
+    ) = r;
+    Ok(MediaItem {
+        id,
+        filename,
+        content_type,
+        size,
+        url,
+        uploaded_by,
+        created_at: parse_dt(&created_at)?,
+        path,
+        width: width.map(|w| w as i32),
+        height: height.map(|h| h as i32),
+        sizes: serde_json::from_str(&sizes).unwrap_or_default(),
+        alt,
     })
 }
 

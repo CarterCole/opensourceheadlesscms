@@ -6,7 +6,7 @@ use axum::{
     extract::DefaultBodyLimit,
     http::{header, HeaderName, HeaderValue, Method},
     middleware,
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -21,21 +21,27 @@ use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::http::{
+    api_keys::{create_key_handler, list_keys_handler, revoke_key_handler},
     auth::{login_handler, logout_handler, me_handler, AuthState},
     globals::{
         admin_list_globals_handler, admin_put_global_handler, get_global_handler,
         globals_js_handler, list_globals_handler,
     },
     graphql::{graphql_handler, graphql_playground_handler},
+    media::{delete_media_handler, list_media_handler, upload_media_handler},
     middleware::{jwt_auth_middleware, AuthMiddlewareState},
     oidc::{self, OidcClient, OidcState},
     openapi::ApiDoc,
+    preview::preview_handler,
     ratelimit::{rate_limit_middleware, LoginThrottle, RateLimitState},
     rest::{
         admin_config_handler, get_by_slug_handler, health_handler, list_handler, search_handler,
         RestState,
     },
     subscriptions::{graphql_ws_handler, GraphQLWsState},
+    webhooks::{
+        create_webhook_handler, delete_webhook_handler, list_webhooks_handler, test_webhook_handler,
+    },
 };
 
 pub struct RouterConfig {
@@ -103,6 +109,8 @@ pub fn build_router(cfg: RouterConfig) -> Router {
             .iter()
             .map(|o| o.trim_end_matches('/').to_string())
             .collect(),
+        require_content_key: cfg.security.require_content_key,
+        key_touches: Default::default(),
     };
 
     let rate_limit_state = RateLimitState::new(cfg.rate_limit.clone(), &cfg.security);
@@ -128,6 +136,7 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         .route("/api/v1/globals", get(list_globals_handler))
         .route("/api/v1/globals.js", get(globals_js_handler))
         .route("/api/v1/globals/{slug}", get(get_global_handler))
+        .route("/api/v1/preview/{token}", get(preview_handler))
         .route("/api/v1/{type}", get(list_handler))
         .route("/api/v1/{type}/{slug}", get(get_by_slug_handler))
         .route("/sitemap.xml", get(super::seo::sitemap_handler))
@@ -155,10 +164,32 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         cookie_secure,
     });
 
+    let media_cfg = cfg.ctx_template.config().server.media.clone();
+    // Multipart framing on top of the file itself.
+    let media_limit = (media_cfg.max_upload_mb as usize) * 1024 * 1024 + 64 * 1024;
+
     let admin_api = Router::new()
         .route("/api/admin/config", get(admin_config_handler))
         .route("/api/admin/globals", get(admin_list_globals_handler))
         .route("/api/admin/globals/{slug}", put(admin_put_global_handler))
+        .route(
+            "/api/admin/media",
+            get(list_media_handler)
+                .post(upload_media_handler)
+                .layer(DefaultBodyLimit::max(media_limit)),
+        )
+        .route("/api/admin/media/{id}", delete(delete_media_handler))
+        .route(
+            "/api/admin/webhooks",
+            get(list_webhooks_handler).post(create_webhook_handler),
+        )
+        .route("/api/admin/webhooks/{id}", delete(delete_webhook_handler))
+        .route("/api/admin/webhooks/{id}/test", post(test_webhook_handler))
+        .route(
+            "/api/admin/api-keys",
+            get(list_keys_handler).post(create_key_handler),
+        )
+        .route("/api/admin/api-keys/{id}", delete(revoke_key_handler))
         .with_state(RestState {
             store: cfg.store.clone(),
             cache: cfg.cache.clone(),
@@ -185,6 +216,21 @@ pub fn build_router(cfg: RouterConfig) -> Router {
             rate_limit_middleware,
         ))
         .layer(DefaultBodyLimit::max(1024 * 1024));
+
+    // Uploaded files (local storage). Never rendered as documents: no scripts, no sniffing.
+    if media_cfg.storage == "local" && media_cfg.public_url == "/media" {
+        let files = Router::new()
+            .nest_service("/media", ServeDir::new(&media_cfg.local_dir))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static("default-src 'none'; sandbox"),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            ));
+        router = router.merge(files);
+    }
 
     if let Some(cors) = cors_layer(&cfg.security.cors_allowed_origins) {
         router = router.layer(cors);

@@ -1,3 +1,4 @@
+pub mod filter_sql;
 pub mod postgres;
 pub mod sqlite;
 pub mod util;

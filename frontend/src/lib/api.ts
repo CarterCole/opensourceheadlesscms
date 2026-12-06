@@ -43,6 +43,12 @@ export async function apiPut<T>(path: string, body: unknown): Promise<T> {
   return res.json()
 }
 
+export async function apiDelete(path: string): Promise<void> {
+  const res = await fetch(`${API_BASE}${path}`, { method: 'DELETE', credentials: 'same-origin' })
+  if (res.status === 401) sessionExpired()
+  if (!res.ok && res.status !== 404) throw new Error(await res.text())
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { credentials: 'same-origin' })
   if (res.status === 401) sessionExpired()
@@ -182,4 +188,68 @@ export function useAdminConfig(): { config: AdminConfig | null; isLoading: boole
   }, [])
 
   return { config, isLoading }
+}
+
+export interface MediaItem {
+  id: string
+  filename: string
+  content_type: string
+  size: number
+  url: string
+  path: string | null
+  width: number | null
+  height: number | null
+  sizes: Record<string, string>
+  alt: string | null
+  created_at: string
+}
+
+/** Upload one file to the media library. Images get resized copies in `sizes`. */
+export async function uploadMedia(file: File, alt = ''): Promise<MediaItem> {
+  const form = new FormData()
+  if (alt) form.append('alt', alt)
+  form.append('file', file)
+  const res = await fetch(`${API_BASE}/api/admin/media`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    body: form,
+  })
+  if (res.status === 401) sessionExpired()
+  if (res.status === 413) throw new Error('That file is larger than the upload limit.')
+  if (!res.ok) {
+    const text = await res.text()
+    let msg = text || `${res.status} ${res.statusText}`
+    try {
+      msg = (JSON.parse(text) as { error?: string }).error ?? msg
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg)
+  }
+  return res.json()
+}
+
+export async function listMedia(page = 1): Promise<{ items: MediaItem[]; total: number }> {
+  return apiGet(`/api/admin/media?page=${page}`)
+}
+
+export async function deleteMedia(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/admin/media/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+  })
+  if (res.status === 401) sessionExpired()
+  if (!res.ok) throw new Error(await res.text())
+}
+
+/** Pick one image file with the browser's file dialog. Resolves null if cancelled. */
+export function pickImageFile(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/jpeg,image/png,image/gif,image/webp,image/avif'
+    input.onchange = () => resolve(input.files?.[0] ?? null)
+    input.oncancel = () => resolve(null)
+    input.click()
+  })
 }
