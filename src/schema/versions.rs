@@ -164,6 +164,8 @@ pub fn restore_mutation() -> Field {
                     id: item.id.clone(),
                     mutation_type: MutationType::Updated,
                     item: Some(json.clone()),
+                    // A restore never changes the workflow state.
+                    previous_status: Some(item.status.clone()),
                 });
                 Ok(Some(FieldValue::value(json_to_gql(&json))))
             })
