@@ -17,7 +17,7 @@ use crate::schema::SchemaContext;
 
 const RESOURCE: &str = "redirects";
 
-async fn load(state: &RestState) -> Result<(Vec<Redirect>, Option<StoredGlobal>), Response> {
+async fn load(state: &RestState) -> Result<(Vec<Redirect>, Option<StoredGlobal>), StatusCode> {
     match state.store.get_global(STORE_KEY).await {
         Ok(Some(g)) => {
             let rules = serde_json::from_value(g.value.clone()).unwrap_or_else(|e| {
@@ -29,7 +29,7 @@ async fn load(state: &RestState) -> Result<(Vec<Redirect>, Option<StoredGlobal>)
         Ok(None) => Ok((vec![], None)),
         Err(e) => {
             tracing::error!("redirects: {e}");
-            Err(StatusCode::INTERNAL_SERVER_ERROR.into_response())
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
 }
@@ -47,7 +47,7 @@ pub async fn list_redirects_handler(State(state): State<RestState>) -> Response 
             Json(json!({ "redirects": rules })),
         )
             .into_response(),
-        Err(r) => r,
+        Err(s) => s.into_response(),
     }
 }
 
@@ -72,7 +72,7 @@ pub async fn resolve_redirect_handler(
 ) -> Response {
     let (rules, _) = match load(&state).await {
         Ok(v) => v,
-        Err(r) => return r,
+        Err(s) => return s.into_response(),
     };
     match redirects::resolve(&rules, &p.path) {
         Some((to, permanent)) => (
@@ -113,7 +113,7 @@ pub async fn admin_get_redirects_handler(
             body["can_edit"] = json!(ctx.can(Action::Update, RESOURCE));
             ([(header::CACHE_CONTROL, "private, no-store")], Json(body)).into_response()
         }
-        Err(r) => r,
+        Err(s) => s.into_response(),
     }
 }
 
