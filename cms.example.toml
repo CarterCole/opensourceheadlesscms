@@ -50,6 +50,14 @@ flatfile_format = "yaml"       # "json" | "yaml" | "toml"
 # redis_url = "redis://localhost:6379"    # or CMS_GLOBALS_REDIS_URL
 # redis_key_prefix = "cms:global:"
 
+[site]
+# The public website that renders this content. Content types with `seo.url` are listed
+# at /sitemap.xml and, with `seo.feed: true`, get an RSS feed at /rss/<type>.
+# url = "https://example.com"
+# title = "Example"
+# description = "News and notes"
+# language = "en"
+
 [media]
 storage = "local"       # "local" | "s3" | "r2"
 local_dir = "./media"

@@ -25,3 +25,7 @@ fields:
       read: [admin]
       write: [admin]
 workflow: editorial
+seo:
+  url: /blog/{slug}
+  fields: true
+  feed: true

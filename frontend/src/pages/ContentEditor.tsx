@@ -65,6 +65,23 @@ const ContentChangedSubscription = graphql`
   }
 `
 
+/** GraphQL names fields in camelCase; the config (and the editor) uses snake_case. */
+function fromGql(fields: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries((fields as Record<string, unknown>) ?? {})) {
+    out[k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] = v
+  }
+  return out
+}
+
+function toGql(fields: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(fields)) {
+    out[k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())] = v
+  }
+  return out
+}
+
 function ExistingContentEditor({ type, id }: { type: string; id: string }) {
   const navigate = useNavigate()
   const { config } = useAdminConfig()
@@ -74,7 +91,7 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
   const data = useLazyLoadQuery<ContentEditorQueryType>(ContentQuery, { type, id })
   const existing = data.content
 
-  const [fields, setFields] = useState<Record<string, unknown>>((existing?.fields as Record<string, unknown>) ?? {})
+  const [fields, setFields] = useState<Record<string, unknown>>(() => fromGql(existing?.fields))
   const [savedStatus, setSavedStatus] = useState<string>(existing?.status ?? 'draft')
 
   useSubscription(
@@ -86,7 +103,7 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
           const item = response?.contentChanged.item
           if (!item) return
           setSavedStatus(item.status)
-          setFields(item.fields as Record<string, unknown>)
+          setFields(fromGql(item.fields))
         },
       }),
       [type, id]
@@ -100,7 +117,7 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
   const handleSave = () => {
     setSaveError(null)
     commitUpdate({
-      variables: { type, id, input: fields },
+      variables: { type, id, input: toGql(fields) },
       onCompleted: (response) => setSavedStatus(response.updateContent.status),
       onError: (err) => setSaveError(err.message),
     })
@@ -190,7 +207,7 @@ function NewContentEditor({ type }: { type: string }) {
   const handleSave = () => {
     setSaveError(null)
     commitCreate({
-      variables: { type, input: fields },
+      variables: { type, input: toGql(fields) },
       onCompleted: (response) => {
         void navigate(`/content/${type}/${response.createContent.id}/edit`, { replace: true })
       },

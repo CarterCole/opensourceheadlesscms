@@ -74,7 +74,10 @@ impl ConfigLoader {
         let content_types: HashMap<String, ContentTypeConfig> =
             load_yaml_dir::<ContentTypeConfig>(&server.config_dirs.content_types)?
                 .into_iter()
-                .map(|ct| (ct.name.clone(), ct))
+                .map(|mut ct| {
+                    ct.apply_seo_fields();
+                    (ct.name.clone(), ct)
+                })
                 .collect();
 
         let workflows = load_yaml_dir::<WorkflowConfig>(&server.config_dirs.workflows)?

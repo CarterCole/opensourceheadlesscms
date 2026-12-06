@@ -34,6 +34,11 @@ fn denied_fields(ctx: &SchemaContext, content_type: &str) -> Vec<String> {
             _ => vec![],
         };
     }
+    public_denied_fields(ctx, content_type)
+}
+
+/// Fields hidden from the public (anonymous) view of a type.
+pub fn public_denied_fields(ctx: &SchemaContext, content_type: &str) -> Vec<String> {
     // No roles: the engine's view already hides fields restricted by content-type
     // `access:` rules; then add anything a role's own deny-list restricts.
     let mut denied = match ctx.rbac.allowed_fields(&[], content_type, Action::Read) {
@@ -52,7 +57,7 @@ fn denied_fields(ctx: &SchemaContext, content_type: &str) -> Vec<String> {
     denied
 }
 
-fn strip_denied(item: &mut ContentItem, denied: &[String]) {
+pub(crate) fn strip_denied(item: &mut ContentItem, denied: &[String]) {
     item.fields.retain(|k, _| !denied.contains(k));
 }
 

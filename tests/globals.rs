@@ -122,6 +122,7 @@ async fn build_app(flatfile_dir: &std::path::Path) -> axum::Router {
             security: Default::default(),
             oidc: None,
             globals: Default::default(),
+            site: Default::default(),
         },
         content_types: HashMap::new(),
         workflows: HashMap::new(),

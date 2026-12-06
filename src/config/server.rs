@@ -31,6 +31,23 @@ pub struct ServerConfig {
     pub oidc: Option<OidcConfig>,
     #[serde(default)]
     pub globals: GlobalsServerConfig,
+    /// The public website this CMS feeds: used for sitemap and RSS links.
+    #[serde(default)]
+    pub site: SiteConfig,
+}
+
+/// The public website that renders this CMS's content.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SiteConfig {
+    /// Origin of the public site, such as `https://example.com`. Relative `seo.url`
+    /// patterns are joined to it; without it, the sitemap and feeds are off.
+    pub url: Option<String>,
+    /// Feed title (default: "CMS").
+    pub title: Option<String>,
+    /// Feed description.
+    pub description: Option<String>,
+    /// Feed language, such as `en`.
+    pub language: Option<String>,
 }
 
 fn default_http_port() -> u16 {

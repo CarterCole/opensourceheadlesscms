@@ -124,6 +124,27 @@ Users are matched by their **verified email**; see [SECURITY.md](SECURITY.md#aut
 for what that trusts. The sign-in ends in the same session cookie as the password login, which
 keeps working.
 
+## SEO, sitemap and RSS
+
+Give a content type a public URL pattern and it shows up in `/sitemap.xml`. Add `feed: true`
+and it gets an RSS 2.0 feed at `/rss/<type>`. Set `fields: true` to add the standard SEO fields
+(`meta_title`, `meta_description`, `og_image`, `canonical_url` and `noindex`) to the type:
+
+```yaml
+# content-types/article.yaml
+seo:
+  url: /blog/{year}/{slug}   # placeholders: {slug} {id} {year} {month} {day} or any text field
+  fields: true
+  feed: true
+  # sitemap: true            # default
+  # feed_limit: 20
+```
+
+Relative patterns are joined to `[site] url` in the server config. Only published items are
+listed, with the same field restrictions as the public Content API. Items marked `noindex`, or
+whose `canonical_url` points elsewhere, are left out of the sitemap. Both responses are
+cacheable for five minutes.
+
 ## Globals (site-wide settings)
 
 Globals are named site-wide values that aren't posts: a site title, an announcement list, a
