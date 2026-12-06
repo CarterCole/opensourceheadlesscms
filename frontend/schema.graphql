@@ -71,7 +71,16 @@ enum MutationType {
 
 type Query {
 	content(type: String!, id: ID, slug: String): ContentItem
-	contentList(type: String!, status: String, page: Int, perPage: Int): [ContentItem!]!
+	contentList(		type: String!,		status: String,		page: Int,		perPage: Int,
+		"""
+		Filter, same language as the REST `filter` parameter
+		"""
+		filter: String,
+		"""
+		Sort, e.g. `title asc,updated_at desc`
+		"""
+		order: String
+	): [ContentItem!]!
 	search(query: String!, contentType: String, page: Int): [SearchResult!]!
 	globals(slugs: [String], names: [String]): [Global!]!
 	global(slug: String, name: String): Global
