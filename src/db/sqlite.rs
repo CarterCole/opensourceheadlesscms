@@ -152,21 +152,26 @@ impl ContentStore for SqliteStore {
     }
 
     async fn list(&self, content_type: &str, query: ListQuery) -> Result<SearchResult, CmsError> {
+        use crate::db::filter_sql::{Bind, Dialect, SqlBuilder};
         let pagination = query.pagination.clone().unwrap_or_default();
         let offset = (pagination.page.saturating_sub(1)) * pagination.per_page;
 
-        let mut sql = String::from(
-            "SELECT id, content_type, status, fields, version, created_at, updated_at, created_by, updated_by, scheduled_at
-             FROM _cms_content WHERE content_type = ?"
-        );
-        let mut count_sql =
-            String::from("SELECT COUNT(*) FROM _cms_content WHERE content_type = ?");
-
+        let mut where_sql = String::from("content_type = ?");
         if query.status.is_some() {
-            sql.push_str(" AND status = ?");
-            count_sql.push_str(" AND status = ?");
+            where_sql.push_str(" AND status = ?");
         }
-        sql.push_str(" ORDER BY updated_at DESC LIMIT ? OFFSET ?");
+        let mut builder = SqlBuilder::new(Dialect::Sqlite, 0);
+        if let Some(f) = &query.filter {
+            let clause = builder.filter(f);
+            where_sql.push_str(" AND ");
+            where_sql.push_str(&clause);
+        }
+        let sql = format!(
+            "SELECT id, content_type, status, fields, version, created_at, updated_at, created_by, updated_by, scheduled_at
+             FROM _cms_content WHERE {where_sql} ORDER BY {} LIMIT ? OFFSET ?",
+            builder.order(&query.order)
+        );
+        let count_sql = format!("SELECT COUNT(*) FROM _cms_content WHERE {where_sql}");
 
         // Build queries dynamically
         let mut q = sqlx::query_as::<
@@ -183,8 +188,9 @@ impl ContentStore for SqliteStore {
                 String,
                 Option<String>,
             ),
-            // SAFETY (sqlx 0.9 `AssertSqlSafe`): `sql` is assembled only from constant fragments
-            // above; the content type and status are passed as bind parameters, never spliced in.
+            // SAFETY (sqlx 0.9 `AssertSqlSafe`): `sql` is built from constant fragments and
+            // `filter_sql`, which inlines only parser-checked `[a-z0-9_]` names; the content
+            // type, status and every filter value are bind parameters, never spliced in.
         >(sqlx::AssertSqlSafe(sql.clone()))
         .bind(content_type);
         let mut count_q =
@@ -193,6 +199,22 @@ impl ContentStore for SqliteStore {
         if let Some(ref status) = query.status {
             q = q.bind(status);
             count_q = count_q.bind(status);
+        }
+        for b in &builder.binds {
+            match b {
+                Bind::Text(t) => {
+                    q = q.bind(t.clone());
+                    count_q = count_q.bind(t.clone());
+                }
+                Bind::Num(n) => {
+                    q = q.bind(*n);
+                    count_q = count_q.bind(*n);
+                }
+                Bind::Bool(v) => {
+                    q = q.bind(*v);
+                    count_q = count_q.bind(*v);
+                }
+            }
         }
 
         q = q.bind(pagination.per_page as i64).bind(offset as i64);

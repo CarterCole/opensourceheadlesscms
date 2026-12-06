@@ -15,6 +15,10 @@ pub struct ListQuery {
     pub created_by: Option<String>,
     pub tag: Option<String>,
     pub pagination: Option<Pagination>,
+    /// Content API filter (already checked against the type's readable fields).
+    pub filter: Option<crate::core::filter::Filter>,
+    /// Sort order; empty = newest `updated_at` first.
+    pub order: Vec<crate::core::filter::OrderBy>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

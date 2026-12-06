@@ -121,6 +121,20 @@ pub fn build_schema(
                     .unwrap_or(20)
                     .clamp(1, MAX_PER_PAGE) as u32;
 
+                let arg_str = |name: &str| {
+                    ctx.args
+                        .try_get(name)
+                        .ok()
+                        .and_then(|v| v.string().ok().map(str::to_string))
+                };
+                let (filter, order) = crate::http::rest::checked_query(
+                    gql_ctx,
+                    &ct,
+                    &denied,
+                    arg_str("filter").as_deref(),
+                    arg_str("order").as_deref(),
+                )
+                .map_err(async_graphql::Error::new)?;
                 let result = gql_ctx
                     .store
                     .list(
@@ -128,6 +142,8 @@ pub fn build_schema(
                         ListQuery {
                             status,
                             pagination: Some(Pagination { page, per_page }),
+                            filter,
+                            order,
                             ..Default::default()
                         },
                     )
@@ -148,7 +164,15 @@ pub fn build_schema(
     .argument(InputValue::new("type", TypeRef::named_nn(TypeRef::STRING)))
     .argument(InputValue::new("status", TypeRef::named(TypeRef::STRING)))
     .argument(InputValue::new("page", TypeRef::named(TypeRef::INT)))
-    .argument(InputValue::new("perPage", TypeRef::named(TypeRef::INT)));
+    .argument(InputValue::new("perPage", TypeRef::named(TypeRef::INT)))
+    .argument(
+        InputValue::new("filter", TypeRef::named(TypeRef::STRING))
+            .description("Filter, same language as the REST `filter` parameter"),
+    )
+    .argument(
+        InputValue::new("order", TypeRef::named(TypeRef::STRING))
+            .description("Sort, e.g. `title asc,updated_at desc`"),
+    );
 
     // ---- Query: search ----
     let ctx_s = ctx_template.clone();

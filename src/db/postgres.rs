@@ -165,53 +165,68 @@ impl ContentStore for PostgresStore {
     }
 
     async fn list(&self, content_type: &str, query: ListQuery) -> Result<SearchResult, CmsError> {
+        use crate::db::filter_sql::{Bind, Dialect, SqlBuilder};
         let pagination = query.pagination.clone().unwrap_or_default();
         let offset = (pagination.page.saturating_sub(1)) * pagination.per_page;
 
-        let (rows, total) = if let Some(ref status) = query.status {
-            let rows = sqlx::query_as::<_, ContentRow>(
-                "SELECT id, content_type, status, fields, version, created_at, updated_at, created_by, updated_by, scheduled_at
-                 FROM _cms_content WHERE content_type = $1 AND status = $2
-                 ORDER BY updated_at DESC LIMIT $3 OFFSET $4"
-            )
-            .bind(content_type).bind(status)
-            .bind(pagination.per_page as i64).bind(offset as i64)
-            .fetch_all(&self.pool).await
-            .map_err(|e| CmsError::Storage(format!("list: {e}")))?;
+        let mut where_sql = String::from("content_type = $1");
+        let mut used = 1;
+        if query.status.is_some() {
+            where_sql.push_str(" AND status = $2");
+            used = 2;
+        }
+        let mut builder = SqlBuilder::new(Dialect::Postgres, used);
+        if let Some(f) = &query.filter {
+            let clause = builder.filter(f);
+            where_sql.push_str(" AND ");
+            where_sql.push_str(&clause);
+        }
+        let n = used + builder.binds.len();
+        let sql = format!(
+            "SELECT id, content_type, status, fields, version, created_at, updated_at, created_by, updated_by, scheduled_at
+             FROM _cms_content WHERE {where_sql} ORDER BY {} LIMIT ${} OFFSET ${}",
+            builder.order(&query.order),
+            n + 1,
+            n + 2
+        );
+        let count_sql = format!("SELECT COUNT(*) FROM _cms_content WHERE {where_sql}");
 
-            let total = sqlx::query_as::<_, (i64,)>(
-                "SELECT COUNT(*) FROM _cms_content WHERE content_type = $1 AND status = $2",
-            )
-            .bind(content_type)
-            .bind(status)
+        // SAFETY (sqlx 0.9 `AssertSqlSafe`): built from constant fragments and `filter_sql`,
+        // which inlines only parser-checked `[a-z0-9_]` names; all values are bound.
+        let mut q = sqlx::query_as::<_, ContentRow>(sqlx::AssertSqlSafe(sql)).bind(content_type);
+        let mut count_q =
+            sqlx::query_as::<_, (i64,)>(sqlx::AssertSqlSafe(count_sql)).bind(content_type);
+        if let Some(ref status) = query.status {
+            q = q.bind(status.clone());
+            count_q = count_q.bind(status.clone());
+        }
+        for b in &builder.binds {
+            match b {
+                Bind::Text(t) => {
+                    q = q.bind(t.clone());
+                    count_q = count_q.bind(t.clone());
+                }
+                Bind::Num(v) => {
+                    q = q.bind(*v);
+                    count_q = count_q.bind(*v);
+                }
+                Bind::Bool(v) => {
+                    q = q.bind(*v);
+                    count_q = count_q.bind(*v);
+                }
+            }
+        }
+        let rows = q
+            .bind(pagination.per_page as i64)
+            .bind(offset as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| CmsError::Storage(format!("list: {e}")))?;
+        let total = count_q
             .fetch_one(&self.pool)
             .await
             .map_err(|e| CmsError::Storage(format!("list count: {e}")))?
             .0 as u64;
-
-            (rows, total)
-        } else {
-            let rows = sqlx::query_as::<_, ContentRow>(
-                "SELECT id, content_type, status, fields, version, created_at, updated_at, created_by, updated_by, scheduled_at
-                 FROM _cms_content WHERE content_type = $1
-                 ORDER BY updated_at DESC LIMIT $2 OFFSET $3"
-            )
-            .bind(content_type)
-            .bind(pagination.per_page as i64).bind(offset as i64)
-            .fetch_all(&self.pool).await
-            .map_err(|e| CmsError::Storage(format!("list: {e}")))?;
-
-            let total = sqlx::query_as::<_, (i64,)>(
-                "SELECT COUNT(*) FROM _cms_content WHERE content_type = $1",
-            )
-            .bind(content_type)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|e| CmsError::Storage(format!("list count: {e}")))?
-            .0 as u64;
-
-            (rows, total)
-        };
 
         let items = rows
             .iter()
