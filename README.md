@@ -194,6 +194,39 @@ the default, and a definition's `storage:` overrides it:
 | `flatfile` | `<flatfile_dir>/<name>.<json\|yaml\|toml>` (`flatfile_format`). Hand edits and git are fine; files may hold just `value:` |
 | `redis` | Key `<redis_key_prefix><name>` in Redis or any Redis-protocol store (`redis_url` or `CMS_GLOBALS_REDIS_URL`) |
 
+## Querying content
+
+`GET /api/v1/<type>` takes Ghost-style query parameters (GraphQL `contentList` takes `filter`
+and `order` too):
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `filter` | `tags:news+featured:true` | Which items (see below) |
+| `order` | `title asc,updated_at desc` | Sort; default `updated_at desc` |
+| `fields` | `title,slug,excerpt` | Only these content fields in each item |
+| `include` | `authors` | Replace relation ids with the records (users as public profiles) |
+| `page`, `per_page` (or `limit`) | `per_page=50` | Paging; at most 100 per page |
+
+`fields` and `include` also work on `GET /api/v1/<type>/<slug>`.
+
+**Filter syntax**
+
+| Expression | Matches |
+|---|---|
+| `tags:news` | equals; a list field matches if any element equals |
+| `title:'Hello, world'` | quote values with spaces or symbols (`\'` for a quote) |
+| `status:-draft` | not equal |
+| `views:>100`, `>=`, `<`, `<=` | numbers compare as numbers, other values as text (ISO dates sort correctly) |
+| `tags:[news,tech]`, `tags:-[news,tech]` | in / not in |
+| `title:~rust` | contains, case-insensitive |
+| `subtitle:null`, `subtitle:-null` | missing or null / present |
+| `a:1+b:2`, `a:1,b:2`, `(a:1,b:2)+c:3` | AND, OR (AND binds tighter), grouping |
+
+Encode `+` as `%2B` in URLs, or use a space, which is read as AND too. Fields can be any of the
+type's fields that the caller may read, plus `id`, `status`, `created_at`, `updated_at`,
+`created_by` and `updated_by`. Filtering or sorting on a field the caller can't read is a `400`,
+so restricted values can't be probed. Anonymous callers still only ever see published items.
+
 ## Configuration
 
 Server config lives in a TOML file (`cms.example.toml` / `cms.postgres.toml`), pointed to via `CMS_CONFIG_PATH`. Content types, workflows, roles and globals are defined under `content-types/`, `workflows/`, `roles/` and `globals/` respectively.
