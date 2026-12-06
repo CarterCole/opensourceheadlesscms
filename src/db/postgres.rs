@@ -28,7 +28,8 @@ impl PostgresStore {
     async fn snapshot_version(&self, item: &ContentItem) -> Result<(), CmsError> {
         let id = new_id();
         let fields_json = serde_json::to_string(&item.fields)?;
-        let created_at = now_str();
+        // The version existed from the item's last update until now.
+        let created_at = item.updated_at.to_rfc3339();
 
         sqlx::query(
             "INSERT INTO _cms_content_versions (id, content_id, content_type, version, fields, status, created_by, created_at)
@@ -40,7 +41,7 @@ impl PostgresStore {
         .bind(item.version as i64)
         .bind(&fields_json)
         .bind(&item.status)
-        .bind(&item.created_by)
+        .bind(&item.updated_by)
         .bind(&created_at)
         .execute(&self.pool)
         .await
@@ -394,7 +395,7 @@ impl ContentStore for PostgresStore {
         let fields = serde_json::from_str(&v.0)?;
         let data = ContentData {
             fields,
-            status: Some(v.1),
+            status: None,
             scheduled_at: None,
         };
         self.update(content_type, id, data, by_user).await
