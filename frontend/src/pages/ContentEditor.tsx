@@ -171,7 +171,7 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
       <div className="mb-6 flex items-center gap-3">
         <button
           onClick={() => navigate(`/content/${type}`)}
-          className="rounded p-1.5 text-gray-400 hover:bg-gray-100"
+          className="rounded-sm p-1.5 text-gray-400 hover:bg-gray-100"
         >
           <ChevronLeft size={18} />
         </button>
@@ -215,7 +215,7 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
         </div>
       )}
 
-      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
         {typeDef?.fields.map((field) => (
           <div key={field.name} className="mb-5">
             <FieldEditor
@@ -292,7 +292,7 @@ function NewContentEditor({ type }: { type: string }) {
       <div className="mb-6 flex items-center gap-3">
         <button
           onClick={() => navigate(`/content/${type}`)}
-          className="rounded p-1.5 text-gray-400 hover:bg-gray-100"
+          className="rounded-sm p-1.5 text-gray-400 hover:bg-gray-100"
         >
           <ChevronLeft size={18} />
         </button>
@@ -301,7 +301,7 @@ function NewContentEditor({ type }: { type: string }) {
         </div>
       </div>
 
-      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+      <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xs">
         {typeDef?.fields.map((field) => (
           <div key={field.name} className="mb-5">
             <FieldEditor

@@ -2,7 +2,7 @@
 //!
 //! Each test pins down a leak or bypass found in the pre-release security audit.
 
-use argon2::{password_hash::SaltString, Argon2, PasswordHasher};
+use argon2::{Argon2, PasswordHasher};
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -21,7 +21,6 @@ use opensourceheadlesscms::{
     rbac::RbacEngine,
     schema::{build_schema, SchemaContext},
 };
-use rand_core::OsRng;
 use serde_json::{json, Value};
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tower::ServiceExt;
@@ -155,9 +154,8 @@ async fn app_with(security: SecurityConfig, rate_limit: RateLimitConfig) -> App 
         .unwrap();
     store.run_migrations().await.unwrap();
 
-    let salt = SaltString::generate(&mut OsRng);
     let hash = Argon2::default()
-        .hash_password(PASSWORD.as_bytes(), &salt)
+        .hash_password(PASSWORD.as_bytes())
         .unwrap()
         .to_string();
     store

@@ -86,7 +86,7 @@ export default function ApiKeys() {
             Copy “{created.name}” now. It won’t be shown again.
           </p>
           <div className="mt-2 flex items-center gap-2">
-            <code className="flex-1 break-all rounded bg-white px-2 py-1 font-mono text-xs">
+            <code className="flex-1 break-all rounded-sm bg-white px-2 py-1 font-mono text-xs">
               {created.key}
             </code>
             <button
@@ -107,7 +107,7 @@ export default function ApiKeys() {
 
       <form
         onSubmit={create}
-        className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xs"
       >
         <label className="flex flex-col text-xs font-medium text-gray-600">
           Name
@@ -176,7 +176,7 @@ export default function ApiKeys() {
       )}
 
       {keys.length > 0 && (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
           <table className="min-w-full divide-y divide-gray-200 text-sm">
             <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">
               <tr>

@@ -1,4 +1,4 @@
-use argon2::{password_hash::SaltString, Argon2, PasswordHasher};
+use argon2::{Argon2, PasswordHasher};
 use chrono::Utc;
 use opensourceheadlesscms::cache::{MokaCache, TwoLayerCache};
 use opensourceheadlesscms::config::{ConfigLoader, DatabaseDriver};
@@ -305,9 +305,8 @@ async fn seed_first_admin(
     }
 
     let password = generate_password();
-    let salt = SaltString::generate(&mut argon2::password_hash::rand_core::OsRng);
     let hash = Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .map_err(|e| anyhow::anyhow!("argon2: {e}"))?
         .to_string();
 

@@ -51,12 +51,10 @@ pub fn create_token(
         id: id.into(),
         exp: expires.timestamp(),
     };
-    let token = encode(
-        &Header::new(Algorithm::HS256),
-        &claims,
-        &EncodingKey::from_secret(&preview_key(secret)),
-    )
-    .map_err(|e| CmsError::Internal(format!("preview token: {e}")))?;
+    let key = EncodingKey::from_secret(&preview_key(secret))
+        .map_err(|e| CmsError::Internal(format!("preview key: {e}")))?;
+    let token = encode(&Header::new(Algorithm::HS256), &claims, &key)
+        .map_err(|e| CmsError::Internal(format!("preview token: {e}")))?;
     Ok((token, expires))
 }
 
@@ -65,13 +63,10 @@ pub fn verify_token(secret: &str, token: &str) -> Option<(String, String)> {
     let mut validation = Validation::new(Algorithm::HS256);
     validation.leeway = 0;
     validation.set_required_spec_claims(&["exp"]);
-    let claims = decode::<PreviewClaims>(
-        token,
-        &DecodingKey::from_secret(&preview_key(secret)),
-        &validation,
-    )
-    .ok()?
-    .claims;
+    let key = DecodingKey::from_secret(&preview_key(secret)).ok()?;
+    let claims = decode::<PreviewClaims>(token, &key, &validation)
+        .ok()?
+        .claims;
     (claims.typ == TOKEN_TYPE).then_some((claims.ct, claims.id))
 }
 

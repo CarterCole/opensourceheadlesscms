@@ -21,7 +21,7 @@ function ContentTypeCardInner({ typeName, label }: { typeName: string; label: st
   const recent = data.contentList
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-xs">
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <FileText size={16} className="text-gray-400" />
@@ -71,7 +71,7 @@ function ContentTypeCard(props: { typeName: string; label: string }) {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-5 text-gray-400 shadow-sm">
+        <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-5 text-gray-400 shadow-xs">
           <Loader2 className="animate-spin" size={14} />
           Loading…
         </div>

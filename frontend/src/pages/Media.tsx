@@ -109,7 +109,7 @@ export default function Media() {
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {items.map((m) => (
             <div key={m.id} className="group overflow-hidden rounded-lg border border-gray-200 bg-white">
-              <div className="flex aspect-[4/3] items-center justify-center bg-gray-50">
+              <div className="flex aspect-4/3 items-center justify-center bg-gray-50">
                 {m.content_type.startsWith('image/') ? (
                   <img src={thumb(m)} alt={m.alt ?? ''} loading="lazy" className="h-full w-full object-cover" />
                 ) : (
@@ -127,13 +127,13 @@ export default function Media() {
                 <div className="mt-2 flex gap-1">
                   <button
                     onClick={() => copy(m)}
-                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
+                    className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs text-gray-600 hover:bg-gray-100"
                   >
                     <Copy size={12} /> {copied === m.id ? 'Copied' : 'Copy URL'}
                   </button>
                   <button
                     onClick={() => remove(m)}
-                    className="ml-auto inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-gray-500 hover:bg-red-50 hover:text-red-600"
+                    className="ml-auto inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs text-gray-500 hover:bg-red-50 hover:text-red-600"
                     aria-label={`Delete ${m.filename}`}
                   >
                     <Trash2 size={12} />
@@ -147,13 +147,13 @@ export default function Media() {
 
       {pages > 1 && (
         <div className="mt-6 flex items-center justify-center gap-3 text-sm">
-          <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded px-3 py-1 hover:bg-gray-100 disabled:opacity-40">
+          <button disabled={page <= 1} onClick={() => setPage(page - 1)} className="rounded-sm px-3 py-1 hover:bg-gray-100 disabled:opacity-40">
             Previous
           </button>
           <span className="text-gray-500">
             Page {page} of {pages}
           </span>
-          <button disabled={page >= pages} onClick={() => setPage(page + 1)} className="rounded px-3 py-1 hover:bg-gray-100 disabled:opacity-40">
+          <button disabled={page >= pages} onClick={() => setPage(page + 1)} className="rounded-sm px-3 py-1 hover:bg-gray-100 disabled:opacity-40">
             Next
           </button>
         </div>

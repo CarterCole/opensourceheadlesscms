@@ -64,7 +64,7 @@ export default function VersionHistory({ type, id, current, refreshKey, onRestor
   }
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-xs">
       <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-700">
         <History size={14} /> History
       </h2>

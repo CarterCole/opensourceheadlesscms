@@ -1,7 +1,6 @@
-use argon2::{password_hash::SaltString, Argon2, PasswordHasher};
+use argon2::{Argon2, PasswordHasher};
 use opensourceheadlesscms::core::{ContentData, ContentStore, FieldValue, ListQuery, Pagination};
 use opensourceheadlesscms::db::SqliteStore;
-use rand_core::OsRng;
 use std::collections::HashMap;
 
 async fn make_store() -> SqliteStore {
@@ -13,9 +12,8 @@ async fn make_store() -> SqliteStore {
 }
 
 fn hash_password(pw: &str) -> String {
-    let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
-        .hash_password(pw.as_bytes(), &salt)
+        .hash_password(pw.as_bytes())
         .unwrap()
         .to_string()
 }

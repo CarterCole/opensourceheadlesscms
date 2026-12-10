@@ -552,7 +552,7 @@ async fn only_rs256_is_accepted() {
     let forged = encode(
         &Header::new(Algorithm::HS256),
         &claims(&env, &s.nonce, json!({})),
-        &EncodingKey::from_secret(KEY_N.trim().as_bytes()),
+        &EncodingKey::from_secret(KEY_N.trim().as_bytes()).unwrap(),
     )
     .unwrap();
     *env.hub.raw_id_token.lock().unwrap() = Some(forged);
@@ -629,7 +629,7 @@ async fn callback_must_come_from_the_browser_that_started_the_flow() {
     let session_like = encode(
         &Header::default(),
         &json!({"typ": "oidc-state", "state": s.state, "nonce": s.nonce, "verifier": "v", "exp": chrono::Utc::now().timestamp() + 60}),
-        &EncodingKey::from_secret(SECRET.as_bytes()),
+        &EncodingKey::from_secret(SECRET.as_bytes()).unwrap(),
     )
     .unwrap();
     assert_rejected(&callback_raw(&env, &uri, Some(&format!("cms_oidc={session_like}"))).await);
