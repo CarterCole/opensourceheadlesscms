@@ -292,3 +292,57 @@ export function pickImageFile(): Promise<File | null> {
     input.click()
   })
 }
+
+/** Pick several image files at once. Resolves [] if cancelled. */
+export function pickImageFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.accept = 'image/jpeg,image/png,image/gif,image/webp,image/avif'
+    input.onchange = () => resolve(Array.from(input.files ?? []))
+    input.oncancel = () => resolve([])
+    input.click()
+  })
+}
+
+// ---------------------------------------------------------------- link previews
+
+export interface LinkPreview {
+  url: string
+  title: string | null
+  description: string | null
+  image: string | null
+  publisher: string | null
+  icon: string | null
+}
+
+export async function linkPreview(url: string): Promise<LinkPreview> {
+  return apiGet(`/api/admin/link-preview?url=${encodeURIComponent(url)}`)
+}
+
+// ---------------------------------------------------------------- snippets
+
+export interface Snippet {
+  id: string
+  name: string
+  html: string
+  created_by: string
+  updated_at: string
+}
+
+export async function listSnippets(): Promise<{
+  snippets: Snippet[]
+  can_create: boolean
+  can_delete: boolean
+}> {
+  return apiGet('/api/admin/snippets')
+}
+
+export async function createSnippet(name: string, html: string): Promise<Snippet> {
+  return apiPost('/api/admin/snippets', { name, html })
+}
+
+export async function deleteSnippet(id: string): Promise<void> {
+  return apiDelete(`/api/admin/snippets/${encodeURIComponent(id)}`)
+}

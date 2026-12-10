@@ -181,6 +181,20 @@ pub fn build_router(cfg: RouterConfig) -> Router {
         .route("/api/admin/globals", get(admin_list_globals_handler))
         .route("/api/admin/globals/{slug}", put(admin_put_global_handler))
         .route(
+            "/api/admin/link-preview",
+            get(super::link_preview::link_preview_handler),
+        )
+        .route(
+            "/api/admin/snippets",
+            get(super::snippets::list_snippets_handler)
+                .post(super::snippets::create_snippet_handler),
+        )
+        .route(
+            "/api/admin/snippets/{id}",
+            put(super::snippets::update_snippet_handler)
+                .delete(super::snippets::delete_snippet_handler),
+        )
+        .route(
             "/api/admin/redirects",
             get(super::redirects::admin_get_redirects_handler)
                 .put(super::redirects::admin_put_redirects_handler),
