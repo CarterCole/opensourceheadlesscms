@@ -59,7 +59,11 @@ export default function ApiKeys() {
 
   async function revoke(k: ApiKey) {
     if (!window.confirm(`Revoke "${k.name}"? Anything using it stops working at once.`)) return
-    await apiDelete(`/api/admin/api-keys/${encodeURIComponent(k.id)}`)
+    try {
+      await apiDelete(`/api/admin/api-keys/${encodeURIComponent(k.id)}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
     load()
   }
 

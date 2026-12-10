@@ -173,7 +173,9 @@ map of resized copies, keyed by width, for building a `srcset`:
 
 JPEG, PNG, GIF, WebP, AVIF and PDF are accepted, judged by the file's bytes and not its name.
 SVG and anything else are refused, because SVG can carry script. Files are served with a
-`sandbox` Content-Security-Policy and a year-long immutable cache. Set the limits under
+`sandbox` Content-Security-Policy and a year-long immutable cache. If your site runs on another origin than the CMS, set
+`[media] public_url` to an absolute URL (such as `https://cms.example.com/media`), so stored image
+URLs work there too. Set the limits under
 `[media]` in the config; S3 and R2 storage are not wired up yet.
 
 ## Editor cards and snippets
@@ -424,7 +426,10 @@ permissions:
 ```
 
 Set `[security] require_content_key = true` to make the public read API (`/api/v1/...`) need a
-content key or a signed-in caller.
+content key or a signed-in caller. Preview links (`/api/v1/preview/<token>`) stay open to whoever holds
+the link, and `/sitemap.xml` and `/rss/<type>` stay public, since search engines and feed readers
+can't send a key. With the setting on, `/api/v1` responses are sent as `private`, so a shared cache
+never hands a keyed response to a caller without a key.
 
 ## Configuration
 

@@ -114,6 +114,26 @@ pub async fn create_webhook_handler(
             &format!("unknown content type '{bad}'"),
         );
     }
+    // A hook delivers drafts too, so its maker must be able to read every type it reaches.
+    let config = ctx.config();
+    let reached: Vec<&str> = config
+        .content_types
+        .keys()
+        .map(String::as_str)
+        .filter(|t| req.content_types.is_empty() || req.content_types.iter().any(|c| c == t))
+        .filter(|t| {
+            req.events.iter().any(|p| {
+                let ty = p.split_once('.').map_or(p.as_str(), |(ty, _)| ty);
+                ty == "*" || ty == *t
+            })
+        })
+        .collect();
+    if let Some(t) = reached.iter().find(|t| !ctx.can(Action::Read, t)) {
+        return error(
+            StatusCode::FORBIDDEN,
+            &format!("you can't read '{t}', so a hook can't send it to you; limit content_types"),
+        );
+    }
     match state.store.list_webhooks().await {
         Ok(h) if h.len() >= MAX_HOOKS => {
             return error(StatusCode::BAD_REQUEST, "too many webhooks");

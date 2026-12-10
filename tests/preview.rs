@@ -381,3 +381,29 @@ async fn deleted_item_preview_is_gone() {
     let (status, _, _) = get(&app, &api_url, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn preview_links_work_when_content_keys_are_required() {
+    let app = app_with(
+        SecurityConfig {
+            require_content_key: true,
+            ..Default::default()
+        },
+        RateLimitConfig::default(),
+    )
+    .await;
+    seed(&app, "wip", "draft", "n").await;
+    let id = app.store.get_by_slug("article", "wip").await.unwrap().id;
+    let editor = login(&app, "editor@test.com").await;
+    let v = link(&app, &editor, &id, "").await;
+    let api_url = v["data"]["createPreviewLink"]["apiUrl"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // The link is the credential: no key or session needed.
+    let (status, body, _) = get(&app, &api_url, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // The rest of the read API still needs a key.
+    let (status, _, _) = get(&app, "/api/v1/article", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}

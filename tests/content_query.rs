@@ -549,3 +549,13 @@ async fn graphql_content_list_takes_filter_and_order() {
     .await;
     assert!(bad["errors"].is_array());
 }
+
+#[tokio::test]
+async fn unquoted_numbers_match_text_fields() {
+    let app = fixture().await;
+    // `views` is a text field holding numbers: equality matches either form.
+    let (_, body) = list(&app, "filter=views:50").await;
+    assert_eq!(slugs(&body), vec!["a"]);
+    let (_, body) = list(&app, "filter=views:-50&order=slug").await;
+    assert!(!slugs(&body).contains(&"a".to_string()));
+}

@@ -485,14 +485,15 @@ async fn admin_key_acts_as_owner_within_its_roles() {
     let (status, _) = make_key(&app, &key, json!({"name": "x", "kind": "content"})).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
-    // Taking the role from the owner takes it from the key.
+    // Taking the role from the owner takes it from the key; with no role left, the key
+    // stops working altogether instead of passing as a signed-in caller.
     let owner = app.store.get_user_by_email("admin@test.com").await.unwrap();
     app.store
         .update_user_roles(&owner.id, vec!["editor".into()])
         .await
         .unwrap();
-    let (_, body, _) = get(&app, "/api/v1/article?status=draft", Some(&key)).await;
-    assert_eq!(body["items"].as_array().unwrap().len(), 0);
+    let (status, _, _) = get(&app, "/api/v1/article?status=draft", Some(&key)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

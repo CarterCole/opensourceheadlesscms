@@ -62,6 +62,17 @@ pub(crate) fn strip_denied(item: &mut ContentItem, denied: &[String]) {
     item.fields.retain(|k, _| !denied.contains(k));
 }
 
+/// Who a cached response was built for. Signed-in readers see fields by role, so
+/// their entries are kept apart by role set; everyone anonymous shares one.
+fn audience(ctx: &SchemaContext, privileged: bool) -> String {
+    if !privileged {
+        return "pub".to_string();
+    }
+    let mut roles = ctx.user_roles.clone();
+    roles.sort();
+    format!("priv[{}]", roles.join(","))
+}
+
 /// Responses that depend on the caller's identity must never land in a shared cache.
 fn cache_control(privileged: bool) -> &'static str {
     if privileged {
@@ -115,10 +126,21 @@ pub fn checked_query(
     };
     let filter = match filter.map(str::trim).filter(|f| !f.is_empty()) {
         Some(f) => {
-            let parsed = filter::parse(f)?;
+            let mut parsed = filter::parse(f)?;
             if let Some(bad) = parsed.fields().into_iter().find(|n| !allowed(n)) {
                 return Err(format!("filter: unknown field '{bad}'"));
             }
+            parsed.numbers_as_text(&|name| {
+                matches!(
+                    ct.field(name).map(|f| &f.field_type),
+                    Some(
+                        crate::config::FieldType::Text
+                            | crate::config::FieldType::Slug
+                            | crate::config::FieldType::RichText
+                            | crate::config::FieldType::Image
+                    )
+                )
+            });
             Some(parsed)
         }
         None => None,
@@ -196,6 +218,10 @@ async fn expand_relations(
     let Some(ct) = ctx.config().content_type(content_type) else {
         return;
     };
+    // Each distinct id is one database read; past this budget, ids are left unexpanded
+    // (null) so one anonymous request can't cost thousands of reads.
+    const MAX_LOOKUPS: usize = 500;
+    let mut lookups = 0usize;
     for name in include {
         let Some(target) = ct.field(name).and_then(|f| f.target.clone()) else {
             continue;
@@ -220,7 +246,10 @@ async fn expand_relations(
             let mut out = vec![];
             for id in ids {
                 if !seen.contains_key(&id) {
-                    let v = if target == "user" {
+                    lookups += 1;
+                    let v = if lookups > MAX_LOOKUPS {
+                        Value::Null
+                    } else if target == "user" {
                         match state.store.get_user(&id).await {
                             Ok(u) => serde_json::json!({
                                 "id": u.id,
@@ -318,13 +347,20 @@ pub async fn list_handler(
         Ok(x) => x,
         Err(e) => return bad_request(&e),
     };
-    let cache_key = format!(
-        "{content_type}:list:{page}:{per_page}:{status}:{}:{}",
-        if privileged { "priv" } else { "pub" },
-        serde_json::json!([params.filter, params.order, params.fields, params.include])
-    );
+    // `include` embeds other types' items, which this type's cache invalidation doesn't
+    // track, so expanded responses aren't cached here.
+    let cache_key = include.is_empty().then(|| {
+        format!(
+            "{content_type}:list:{page}:{per_page}:{status}:{}:{}",
+            audience(&ctx, privileged),
+            serde_json::json!([params.filter, params.order, params.fields, params.include])
+        )
+    });
 
-    if let Some(cached) = state.cache.get(&cache_key).await {
+    if let Some(cached) = match &cache_key {
+        Some(k) => state.cache.get(k).await,
+        None => None,
+    } {
         if let Ok(json) = cached.to_json::<serde_json::Value>() {
             return (
                 StatusCode::OK,
@@ -363,11 +399,8 @@ pub async fn list_handler(
                 "page": result.page,
                 "per_page": result.per_page,
             });
-            if let Ok(cached) = CachedValue::from_json(&json) {
-                state
-                    .cache
-                    .set(&cache_key, cached, Duration::from_secs(60))
-                    .await;
+            if let (Some(k), Ok(cached)) = (&cache_key, CachedValue::from_json(&json)) {
+                state.cache.set(k, cached, Duration::from_secs(60)).await;
             }
             (
                 StatusCode::OK,
@@ -428,13 +461,18 @@ pub async fn get_by_slug_handler(
         Ok(x) => x,
         Err(e) => return bad_request(&e),
     };
-    let cache_key = format!(
-        "{content_type}:slug:{slug}:{}:{}",
-        if privileged { "priv" } else { "pub" },
-        serde_json::json!([params.fields, params.include])
-    );
+    let cache_key = include.is_empty().then(|| {
+        format!(
+            "{content_type}:slug:{slug}:{}:{}",
+            audience(&ctx, privileged),
+            serde_json::json!([params.fields, params.include])
+        )
+    });
 
-    if let Some(cached) = state.cache.get(&cache_key).await {
+    if let Some(cached) = match &cache_key {
+        Some(k) => state.cache.get(k).await,
+        None => None,
+    } {
         if let Ok(json) = cached.to_json::<serde_json::Value>() {
             return (
                 StatusCode::OK,
@@ -458,11 +496,8 @@ pub async fn get_by_slug_handler(
             let mut one = [serde_json::to_value(&item).unwrap_or_default()];
             expand_relations(&state, &ctx, &content_type, &mut one, &include).await;
             let [json] = one;
-            if let Ok(cached) = CachedValue::from_json(&json) {
-                state
-                    .cache
-                    .set(&cache_key, cached, Duration::from_secs(60))
-                    .await;
+            if let (Some(k), Ok(cached)) = (&cache_key, CachedValue::from_json(&json)) {
+                state.cache.set(k, cached, Duration::from_secs(60)).await;
             }
             (
                 StatusCode::OK,

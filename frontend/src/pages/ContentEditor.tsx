@@ -79,20 +79,20 @@ const ContentChangedSubscription = graphql`
   }
 `
 
-/** GraphQL names fields in camelCase; the config (and the editor) uses snake_case. */
-function fromGql(fields: unknown): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries((fields as Record<string, unknown>) ?? {})) {
-    out[k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] = v
-  }
-  return out
+/**
+ * GraphQL returns item fields keyed by the server's camelCase of each config name
+ * (`seo_description` -> `seoDescription`, `photo_2` -> `photo2`), which can't always be
+ * undone. The editor keeps those keys as they come and looks fields up by the same rule.
+ */
+function gqlKey(name: string): string {
+  return name.replace(/_+(.)/g, (_, c: string) => c.toUpperCase())
 }
 
-function toGql(fields: Record<string, unknown>): Record<string, unknown> {
+/** Mutation input: config (snake_case) names, which the server takes as they are. */
+function toInput(fields: Record<string, unknown>, names: string[]): Record<string, unknown> {
+  const byKey = new Map(names.map((n) => [gqlKey(n), n]))
   const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(fields)) {
-    out[k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())] = v
-  }
+  for (const [k, v] of Object.entries(fields)) out[byKey.get(k) ?? k] = v
   return out
 }
 
@@ -105,7 +105,7 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
   const data = useLazyLoadQuery<ContentEditorQueryType>(ContentQuery, { type, id })
   const existing = data.content
 
-  const [fields, setFields] = useState<Record<string, unknown>>(() => fromGql(existing?.fields))
+  const [fields, setFields] = useState<Record<string, unknown>>(() => ({ ...((existing?.fields as Record<string, unknown>) ?? {}) }))
   const [savedStatus, setSavedStatus] = useState<string>(existing?.status ?? 'draft')
 
   useSubscription(
@@ -117,7 +117,7 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
           const item = response?.contentChanged.item
           if (!item) return
           setSavedStatus(item.status)
-          setFields(fromGql(item.fields))
+          setFields({ ...(item.fields as Record<string, unknown>) })
         },
       }),
       [type, id]
@@ -152,7 +152,7 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
   const handleSave = () => {
     setSaveError(null)
     commitUpdate({
-      variables: { type, id, input: toGql(fields) },
+      variables: { type, id, input: toInput(fields, typeDef?.fields.map((f) => f.name) ?? []) },
       onCompleted: (response) => {
         setSavedStatus(response.updateContent.status)
         setHistoryKey((k) => k + 1)
@@ -203,10 +203,10 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
             <VersionHistory
               type={type}
               id={id}
-              current={toGql(fields)}
+              current={fields}
               refreshKey={historyKey}
               onRestored={(restored, status) => {
-                setFields(fromGql(restored))
+                setFields({ ...restored })
                 setSavedStatus(status)
                 setHistoryKey((k) => k + 1)
               }}
@@ -220,8 +220,8 @@ function ExistingContentEditor({ type, id }: { type: string; id: string }) {
           <div key={field.name} className="mb-5">
             <FieldEditor
               field={field}
-              value={fields[field.name] ?? ''}
-              onChange={(val) => setFields((prev) => ({ ...prev, [field.name]: val }))}
+              value={fields[gqlKey(field.name)] ?? ''}
+              onChange={(val) => setFields((prev) => ({ ...prev, [gqlKey(field.name)]: val }))}
             />
           </div>
         ))}
@@ -279,7 +279,7 @@ function NewContentEditor({ type }: { type: string }) {
   const handleSave = () => {
     setSaveError(null)
     commitCreate({
-      variables: { type, input: toGql(fields) },
+      variables: { type, input: toInput(fields, typeDef?.fields.map((f) => f.name) ?? []) },
       onCompleted: (response) => {
         void navigate(`/content/${type}/${response.createContent.id}/edit`, { replace: true })
       },
@@ -306,8 +306,8 @@ function NewContentEditor({ type }: { type: string }) {
           <div key={field.name} className="mb-5">
             <FieldEditor
               field={field}
-              value={fields[field.name] ?? ''}
-              onChange={(val) => setFields((prev) => ({ ...prev, [field.name]: val }))}
+              value={fields[gqlKey(field.name)] ?? ''}
+              onChange={(val) => setFields((prev) => ({ ...prev, [gqlKey(field.name)]: val }))}
             />
           </div>
         ))}
