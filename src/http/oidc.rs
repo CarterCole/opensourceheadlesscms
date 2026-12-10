@@ -494,11 +494,9 @@ async fn login_handler(State(state): State<OidcState>) -> Response {
         verifier,
         exp: Utc::now().timestamp() + STATE_TTL_SECONDS,
     };
-    let Ok(cookie_value) = encode(
-        &Header::default(),
-        &pending,
-        &EncodingKey::from_secret(state_key(&state.jwt_secret).as_bytes()),
-    ) else {
+    let Ok(cookie_value) = EncodingKey::from_secret(state_key(&state.jwt_secret).as_bytes())
+        .and_then(|key| encode(&Header::default(), &pending, &key))
+    else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
 
@@ -560,13 +558,10 @@ async fn complete_login(
     let mut validation = Validation::new(Algorithm::HS256);
     validation.leeway = 0;
     validation.set_required_spec_claims(&["exp"]);
-    let pending = decode::<PendingLogin>(
-        &cookie,
-        &DecodingKey::from_secret(state_key(&state.jwt_secret).as_bytes()),
-        &validation,
-    )
-    .map(|d| d.claims)
-    .map_err(|_| OidcError::Rejected("sign-in expired; start again"))?;
+    let pending = DecodingKey::from_secret(state_key(&state.jwt_secret).as_bytes())
+        .and_then(|key| decode::<PendingLogin>(&cookie, &key, &validation))
+        .map(|d| d.claims)
+        .map_err(|_| OidcError::Rejected("sign-in expired; start again"))?;
     if pending.typ != "oidc-state" || params.state.as_deref() != Some(pending.state.as_str()) {
         return Err(OidcError::Rejected("sign-in state mismatch; start again"));
     }
@@ -709,15 +704,11 @@ async fn resolve_user(
 /// A valid Argon2 hash of a random value nobody sees, so an account made by SSO cannot
 /// be entered with a password until someone sets one.
 async fn unusable_password_hash() -> String {
-    use argon2::{
-        password_hash::{rand_core::OsRng as ArgonOsRng, SaltString},
-        Argon2, PasswordHasher,
-    };
+    use argon2::{Argon2, PasswordHasher};
     let secret = random_token();
     tokio::task::spawn_blocking(move || {
-        let salt = SaltString::generate(&mut ArgonOsRng);
         Argon2::default()
-            .hash_password(secret.as_bytes(), &salt)
+            .hash_password(secret.as_bytes())
             .map(|h| h.to_string())
             .unwrap_or_default()
     })

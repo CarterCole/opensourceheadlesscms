@@ -49,7 +49,7 @@ serde_yaml = "0.9"
 moka = { version = "0.12", features = ["future"] }
 
 # Auth
-jsonwebtoken = "9"
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 argon2 = "0.6"
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 
@@ -68,7 +68,7 @@ notify = "6"
 
 # HTTP extras
 tower = { version = "0.4" }
-tower-http = { version = "0.6", features = ["cors", "trace", "fs", "set-header"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "fs", "set-header"] }
 
 # Server extras
 arc-swap = "1"

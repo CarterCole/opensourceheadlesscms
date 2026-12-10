@@ -1,4 +1,4 @@
-use argon2::{password_hash::SaltString, Argon2, PasswordHasher};
+use argon2::{Argon2, PasswordHasher};
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -15,7 +15,6 @@ use opensourceheadlesscms::{
     rbac::RbacEngine,
     schema::{build_schema, SchemaContext},
 };
-use rand_core::OsRng;
 use serde_json::json;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tower::ServiceExt;
@@ -28,9 +27,8 @@ async fn build_test_app() -> (axum::Router, String) {
 
     // Seed an admin user
     let password = "test-password";
-    let salt = SaltString::generate(&mut OsRng);
     let hash = Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .unwrap()
         .to_string();
     store

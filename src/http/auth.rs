@@ -1,7 +1,4 @@
-use argon2::{
-    password_hash::{rand_core::OsRng, SaltString},
-    Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
-};
+use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
     extract::{Extension, Json, State},
     http::{header, HeaderValue, StatusCode},
@@ -61,9 +58,8 @@ pub struct AuthState {
 fn dummy_hash() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
     HASH.get_or_init(|| {
-        let salt = SaltString::generate(&mut OsRng);
         Argon2::default()
-            .hash_password(b"timing-equalisation-placeholder", &salt)
+            .hash_password(b"timing-equalisation-placeholder")
             .map(|h| h.to_string())
             .unwrap_or_default()
     })
@@ -82,12 +78,10 @@ async fn verify_password(hash: String, password: String) -> bool {
 }
 
 pub fn encode_jwt(claims: &JwtClaims, secret: &str) -> Result<String, CmsError> {
-    encode(
-        &Header::default(),
-        claims,
-        &EncodingKey::from_secret(secret.as_bytes()),
-    )
-    .map_err(|e| CmsError::Internal(format!("jwt encode: {e}")))
+    let key = EncodingKey::from_secret(secret.as_bytes())
+        .map_err(|e| CmsError::Internal(format!("jwt key: {e}")))?;
+    encode(&Header::default(), claims, &key)
+        .map_err(|e| CmsError::Internal(format!("jwt encode: {e}")))
 }
 
 pub fn decode_jwt(token: &str, secret: &str) -> Result<JwtClaims, CmsError> {
@@ -95,13 +89,10 @@ pub fn decode_jwt(token: &str, secret: &str) -> Result<JwtClaims, CmsError> {
     // jsonwebtoken defaults to 60s of leeway, which keeps expired tokens alive.
     validation.leeway = 0;
     validation.set_required_spec_claims(&["exp", "sub"]);
-    decode::<JwtClaims>(
-        token,
-        &DecodingKey::from_secret(secret.as_bytes()),
-        &validation,
-    )
-    .map(|data| data.claims)
-    .map_err(|_| CmsError::Unauthorized)
+    let key = DecodingKey::from_secret(secret.as_bytes()).map_err(|_| CmsError::Unauthorized)?;
+    decode::<JwtClaims>(token, &key, &validation)
+        .map(|data| data.claims)
+        .map_err(|_| CmsError::Unauthorized)
 }
 
 /// Validate a session token against the database and return `(user_id, roles)`.
