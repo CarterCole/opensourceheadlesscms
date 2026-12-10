@@ -108,7 +108,7 @@ export default function Webhooks() {
             Signing secret for “{secret.name}”. Copy it now; it won’t be shown again.
           </p>
           <div className="mt-2 flex items-center gap-2">
-            <code className="flex-1 break-all rounded bg-white px-2 py-1 font-mono text-xs">{secret.secret}</code>
+            <code className="flex-1 break-all rounded-sm bg-white px-2 py-1 font-mono text-xs">{secret.secret}</code>
             <button
               type="button"
               className="rounded-md border border-gray-300 bg-white p-2 hover:bg-gray-50"
@@ -121,7 +121,7 @@ export default function Webhooks() {
         </div>
       )}
 
-      <form onSubmit={create} className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+      <form onSubmit={create} className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xs">
         <div className="flex flex-wrap gap-3">
           <label className="flex flex-col text-xs font-medium text-gray-600">
             Name
@@ -164,7 +164,7 @@ export default function Webhooks() {
       {!loading && hooks.length === 0 && <p className="text-sm text-gray-500">No webhooks yet.</p>}
 
       {hooks.length > 0 && (
-        <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white shadow-xs">
           {hooks.map((h) => (
             <div key={h.id} className="flex items-start justify-between gap-4 p-4">
               <div className="min-w-0 text-sm">

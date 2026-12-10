@@ -3,7 +3,7 @@ import { ArrowRight, Plus, Save, Trash2 } from 'lucide-react'
 import { getRedirects, saveRedirects, RedirectValidationError, type RedirectRule } from '../lib/api'
 
 const input =
-  'block w-full rounded-md border border-gray-300 px-2.5 py-1.5 font-mono text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:bg-gray-50'
+  'block w-full rounded-md border border-gray-300 px-2.5 py-1.5 font-mono text-sm focus:border-brand-500 focus:outline-hidden focus:ring-1 focus:ring-brand-500 disabled:bg-gray-50'
 
 export default function Redirects() {
   const [rules, setRules] = useState<RedirectRule[]>([])
@@ -83,7 +83,7 @@ export default function Redirects() {
       {loading ? (
         <p className="text-sm text-gray-500">Loading…</p>
       ) : (
-        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-xs">
           {rules.length === 0 && <p className="px-1 py-6 text-center text-sm text-gray-500">No redirects yet.</p>}
           {rules.length > 0 && (
             <div className="mb-2 grid grid-cols-[1fr_auto_1fr_auto_auto] gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
@@ -120,7 +120,7 @@ export default function Redirects() {
                     checked={r.permanent}
                     onChange={(e) => update(i, { permanent: e.target.checked })}
                     disabled={!canEdit}
-                    className="h-4 w-4 rounded border-gray-300 text-brand-600"
+                    className="h-4 w-4 rounded-sm border-gray-300 text-brand-600"
                   />
                   {r.permanent ? '301' : '302'}
                 </label>
@@ -131,7 +131,7 @@ export default function Redirects() {
                   }}
                   disabled={!canEdit}
                   aria-label={`Delete redirect ${i + 1}`}
-                  className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:invisible"
+                  className="rounded-sm p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:invisible"
                 >
                   <Trash2 size={14} />
                 </button>

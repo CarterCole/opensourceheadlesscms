@@ -187,7 +187,7 @@ function SplitPane({
         onChange={(e) => onSource(e.target.value)}
         placeholder={placeholder}
         spellCheck={false}
-        className="min-h-[260px] w-full resize-y border-0 bg-white px-4 py-3 font-mono text-sm text-gray-800 focus:outline-none focus:ring-0"
+        className="min-h-[260px] w-full resize-y border-0 bg-white px-4 py-3 font-mono text-sm text-gray-800 focus:outline-hidden focus:ring-0"
       />
       <div className="min-h-[260px] overflow-auto px-4 py-3">
         <div className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-gray-400">Preview</div>
@@ -337,7 +337,7 @@ function Btn({
       aria-pressed={active}
       onClick={onClick}
       disabled={disabled}
-      className={`rounded p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-40 ${active ? 'bg-gray-200 text-gray-900' : ''}`}
+      className={`rounded-sm p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-40 ${active ? 'bg-gray-200 text-gray-900' : ''}`}
     >
       {children}
     </button>
@@ -391,14 +391,14 @@ function Dropdown({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100 ${open ? 'bg-gray-200' : ''}`}
+        className={`flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100 ${open ? 'bg-gray-200' : ''}`}
       >
         {label}
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute left-0 top-full z-20 mt-1 min-w-[14rem] rounded-md border border-gray-200 bg-white py-1 text-sm shadow-lg"
+          className="absolute left-0 top-full z-20 mt-1 min-w-56 rounded-md border border-gray-200 bg-white py-1 text-sm shadow-lg"
         >
           {children(() => setOpen(false))}
         </div>
@@ -549,12 +549,12 @@ function CardControls({ editor }: { editor: Editor }) {
   if (editor.isActive('callout')) {
     const { emoji, color } = editor.getAttributes('callout')
     return (
-      <span className="ml-1 flex items-center gap-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">
+      <span className="ml-1 flex items-center gap-1 rounded-sm bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">
         Callout
         <button
           type="button"
           title="Change emoji"
-          className="rounded px-1 hover:bg-white"
+          className="rounded-sm px-1 hover:bg-white"
           onClick={() => {
             const next = window.prompt('Emoji (leave empty for none)', emoji ?? '')
             if (next !== null) editor.chain().focus().updateAttributes('callout', { emoji: [...next.trim()].slice(0, 2).join('') }).run()
@@ -566,7 +566,7 @@ function CardControls({ editor }: { editor: Editor }) {
           aria-label="Callout colour"
           value={color}
           onChange={(e) => editor.chain().focus().updateAttributes('callout', { color: e.target.value }).run()}
-          className="rounded border-gray-300 py-0 pl-1 pr-6 text-xs"
+          className="rounded-sm border-gray-300 py-0 pl-1 pr-6 text-xs"
         >
           {CALLOUT_COLORS.map((c) => (
             <option key={c} value={c}>
@@ -574,7 +574,7 @@ function CardControls({ editor }: { editor: Editor }) {
             </option>
           ))}
         </select>
-        <button type="button" className="rounded px-1 hover:bg-white" onClick={() => editor.chain().focus().lift('callout').run()}>
+        <button type="button" className="rounded-sm px-1 hover:bg-white" onClick={() => editor.chain().focus().lift('callout').run()}>
           Unwrap
         </button>
       </span>
@@ -583,11 +583,11 @@ function CardControls({ editor }: { editor: Editor }) {
   if (editor.isActive('buttonCard')) {
     const { href, text } = editor.getAttributes('buttonCard')
     return (
-      <span className="ml-1 flex items-center gap-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">
+      <span className="ml-1 flex items-center gap-1 rounded-sm bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">
         Button
         <button
           type="button"
-          className="rounded px-1 hover:bg-white"
+          className="rounded-sm px-1 hover:bg-white"
           onClick={() => {
             const t = window.prompt('Button text', text)
             if (t === null) return

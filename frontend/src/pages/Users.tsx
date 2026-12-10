@@ -54,7 +54,7 @@ export default function Users() {
       )}
 
       {users.length > 0 && (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
@@ -68,7 +68,7 @@ export default function Users() {
                 <tr key={user.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <UserCircle size={28} className="flex-shrink-0 text-gray-300" />
+                      <UserCircle size={28} className="shrink-0 text-gray-300" />
                       <div>
                         <p className="text-sm font-medium text-gray-800">{user.display_name}</p>
                         <p className="text-xs text-gray-400">{user.email}</p>

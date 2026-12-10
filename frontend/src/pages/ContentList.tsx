@@ -130,7 +130,7 @@ function ContentListInner({ type, status }: { type: string; status: string }) {
       )}
 
       {items.length > 0 && (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
@@ -164,14 +164,14 @@ function ContentListInner({ type, status }: { type: string; status: string }) {
                       <div className="flex items-center justify-end gap-1">
                         <Link
                           to={`/content/${type}/${item.id}/edit`}
-                          className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                          className="rounded-sm p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
                         >
                           <Pencil size={14} />
                         </Link>
                         <button
                           onClick={() => handleDelete(item.id)}
                           disabled={isDeleting}
-                          className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-60"
+                          className="rounded-sm p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-60"
                         >
                           <Trash2 size={14} />
                         </button>
