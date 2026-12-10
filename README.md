@@ -178,6 +178,42 @@ SVG and anything else are refused, because SVG can carry script. Files are serve
 URLs work there too. Set the limits under
 `[media]` in the config; S3 and R2 storage are not wired up yet.
 
+## Editor cards and snippets
+
+The rich-text editor's **Card** menu inserts callouts, toggles, buttons, bookmarks, YouTube/Vimeo
+embeds and image galleries. Cards are saved as plain HTML with stable classes, so any frontend can
+style them without a renderer:
+
+| Card | Saved HTML |
+| --- | --- |
+| Callout | `<aside data-type="callout" data-emoji="💡" class="cms-callout cms-callout-blue">…blocks…</aside>` (colours: grey, blue, green, yellow, red, purple; show the emoji with `content: attr(data-emoji)`) |
+| Toggle | `<details data-type="toggle" class="cms-toggle"><summary class="cms-toggle-heading">…</summary><div data-toggle-content class="cms-toggle-content">…</div></details>` |
+| Button | `<p data-type="button" class="cms-button-card"><a class="cms-button" href="…">Text</a></p>` |
+| Bookmark | `<figure data-type="bookmark" class="cms-bookmark"><a class="cms-bookmark-link" href="…">` with `.cms-bookmark-title`, `.cms-bookmark-description`, `.cms-bookmark-metadata` (`.cms-bookmark-icon`, `.cms-bookmark-publisher`) and `img.cms-bookmark-thumbnail` |
+| Embed | `<figure data-type="embed" data-provider="youtube" class="cms-embed"><iframe src="https://www.youtube-nocookie.com/embed/…"></iframe></figure>` (only `youtube-nocookie.com/embed/` and `player.vimeo.com/video/` sources are accepted) |
+| Gallery | `<figure data-type="gallery" class="cms-gallery">` holding `.cms-gallery-row`s of up to three `.cms-gallery-image > img` (at most 9 images) |
+
+The admin's own styles for these are in `frontend/src/index.css` under "Editor cards". Rich text
+is stored as written; if you render it on a site, sanitise it there and allow `iframe` only for
+the two embed hosts above.
+
+Bookmarks read the page's title, description and image through
+`GET /api/admin/link-preview?url=…` (signed-in users who can create or edit content). It refuses
+private and loopback addresses unless `security.webhook_allow_private_targets` is on, follows at
+most 3 redirects, waits 5 seconds and reads at most 512 KiB of HTML.
+
+**Snippets** are reusable pieces of rich text shared by everyone on the site: select some
+content, choose *Snippets → Save selection as snippet*, then insert it anywhere from the same menu.
+They use the RBAC resource `snippets` (editors can create, read and update; deleting needs
+`delete`, which admins have):
+
+```
+GET    /api/admin/snippets          # { snippets, can_create, can_delete }
+POST   /api/admin/snippets          # { name, html } → 201; html up to 100 KiB, 500 snippets max
+PUT    /api/admin/snippets/{id}     # { name, html }
+DELETE /api/admin/snippets/{id}
+```
+
 ## Globals (site-wide settings)
 
 Globals are named site-wide values that aren't posts: a site title, an announcement list, a

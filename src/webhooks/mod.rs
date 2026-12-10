@@ -239,7 +239,10 @@ pub fn validate_url(raw: &str) -> Result<url::Url, String> {
 }
 
 /// Resolve the host and refuse private targets unless allowed; returns the address to pin.
-async fn resolve_target(url: &url::Url, allow_private: bool) -> Result<SocketAddr, String> {
+pub(crate) async fn resolve_target(
+    url: &url::Url,
+    allow_private: bool,
+) -> Result<SocketAddr, String> {
     let host = url.host_str().ok_or("no host")?;
     let port = url.port_or_known_default().ok_or("no port")?;
     let host = host.trim_start_matches('[').trim_end_matches(']');

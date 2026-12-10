@@ -1,10 +1,22 @@
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import TurndownService from 'turndown'
+import { CARD_SELECTOR, isAllowedEmbedSrc } from './cards'
+
+// Embed cards hold iframes; keep only those pointing at the YouTube/Vimeo players.
+DOMPurify.addHook('uponSanitizeElement', (node, data) => {
+  if (data.tagName === 'iframe' && !isAllowedEmbedSrc((node as Element).getAttribute?.('src'))) {
+    node.parentNode?.removeChild(node)
+  }
+})
 
 /** Sanitise HTML before it is rendered into the DOM or stored from a preview. */
 export function sanitizeHtml(html: string): string {
-  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
+  return DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true },
+    ADD_TAGS: ['iframe'],
+    ADD_ATTR: ['allow', 'allowfullscreen', 'loading', 'referrerpolicy'],
+  })
 }
 
 const turndown = new TurndownService({
@@ -45,6 +57,13 @@ turndown.addRule('listItem', {
       .replace(/\n(?=.)/g, `\n${indent}`)
     return prefix + body + (node.nextSibling && !/\n$/.test(body) ? '\n' : '')
   },
+})
+
+// Cards have no Markdown form: keep them as raw HTML blocks, which Markdown allows.
+// (addRule outranks the built-in paragraph and link rules; keep() would not.)
+turndown.addRule('cards', {
+  filter: (node) => node.nodeType === 1 && node.matches(CARD_SELECTOR),
+  replacement: (_content, node) => `\n\n${(node as HTMLElement).outerHTML}\n\n`,
 })
 
 // Strikethrough (TipTap's <s>) → GFM ~~text~~, which marked renders back to <del>.
