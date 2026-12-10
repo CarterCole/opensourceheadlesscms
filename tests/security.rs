@@ -979,3 +979,23 @@ async fn hostile_search_text_is_treated_as_plain_words() {
     let (_, body, _) = get(&app, "/api/v1/search?q=live", None).await;
     assert_eq!(body["items"].as_array().unwrap().len(), 1, "{body}");
 }
+
+#[tokio::test]
+async fn cached_responses_are_not_shared_between_roles() {
+    let app = app().await;
+    seed(&app, "shared", "published", "admin-only-notes").await;
+    let admin = login(&app, "admin@test.com").await;
+    let editor = login(&app, "editor@test.com").await;
+    let (_, body, _) = get(&app, "/api/v1/article", Some(&admin)).await;
+    assert!(
+        body.to_string().contains("admin-only-notes"),
+        "admin sees notes"
+    );
+    // Same URL, within the cache TTL: the editor must not get the admin's copy.
+    let (_, body, _) = get(&app, "/api/v1/article", Some(&editor)).await;
+    assert!(!body.to_string().contains("admin-only-notes"), "{body}");
+    let (_, body, _) = get(&app, "/api/v1/article/shared", Some(&admin)).await;
+    assert!(body.to_string().contains("admin-only-notes"));
+    let (_, body, _) = get(&app, "/api/v1/article/shared", Some(&editor)).await;
+    assert!(!body.to_string().contains("admin-only-notes"), "{body}");
+}

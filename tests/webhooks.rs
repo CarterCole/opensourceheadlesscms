@@ -575,3 +575,55 @@ async fn allowed_private_targets_get_pings_and_events() {
     let (_, list) = send(&app, "GET", "/api/admin/webhooks", Some(&admin), None).await;
     assert_eq!(list["webhooks"][0]["last_status"], 200);
 }
+
+#[tokio::test]
+async fn hooks_only_reach_types_their_maker_can_read() {
+    let app = app_cfg(SecurityConfig::default(), RateLimitConfig::default(), |c| {
+        // A second type the editor can't read, and webhook rights for the editor.
+        let mut memo = c.content_types["article"].clone();
+        memo.name = "memo".into();
+        c.content_types.insert("memo".into(), memo);
+        c.roles.get_mut("editor").unwrap().permissions.insert(
+            "webhooks".into(),
+            ContentPermissions {
+                create: true,
+                read: true,
+                update: false,
+                delete: false,
+                fields: HashMap::new(),
+            },
+        );
+    })
+    .await;
+    let editor = login(&app, "editor@test.com").await;
+    let hook = |events: Value, types: Value| json!({ "name": "h", "url": "https://hooks.example.com/x", "events": events, "content_types": types });
+    for (events, types) in [
+        (json!(["*"]), json!([])),
+        (json!(["memo.*"]), json!([])),
+        (json!(["*.published"]), json!(["memo"])),
+    ] {
+        let (s, v) = send(
+            &app,
+            "POST",
+            "/api/admin/webhooks",
+            Some(&editor),
+            Some(hook(events.clone(), types)),
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{events}: {v}");
+    }
+    for (events, types) in [
+        (json!(["article.*"]), json!([])),
+        (json!(["*"]), json!(["article"])),
+    ] {
+        let (s, v) = send(
+            &app,
+            "POST",
+            "/api/admin/webhooks",
+            Some(&editor),
+            Some(hook(events.clone(), types)),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{events}: {v}");
+    }
+}

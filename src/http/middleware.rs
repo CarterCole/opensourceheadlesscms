@@ -127,10 +127,13 @@ pub async fn jwt_auth_middleware(
         .map(str::to_string);
 
     // API keys: `Authorization: Bearer cms_…`, or `?key=cms_c_…` for content keys.
+    // A `?key=` only counts when the caller sent no other credential, so a signed-in
+    // request that also carries a key isn't quietly downgraded to anonymous.
+    let other_credential = bearer.is_some() || cookie_token(request.headers()).is_some();
     let api_key = match (&bearer, query_key(request.uri().query())) {
         (Some(b), _) if is_api_key(b) => Some(b.clone()),
-        (_, Some(q)) if is_content_key(&q) => Some(q),
-        (_, Some(q)) if is_api_key(&q) => {
+        (_, Some(q)) if is_content_key(&q) && !other_credential => Some(q),
+        (_, Some(q)) if is_api_key(&q) && !is_content_key(&q) => {
             return unauthorized("admin API keys must be sent in the Authorization header")
         }
         _ => None,
@@ -148,14 +151,14 @@ pub async fn jwt_auth_middleware(
         }
         state.touch_key(&key);
         if state.require_content_key
-            && request.uri().path().starts_with("/api/v1/")
+            && needs_content_key(request.uri().path())
             && !has_content_key
             && !ctx.is_authenticated()
         {
             return unauthorized("a content API key is required");
         }
         request.extensions_mut().insert(ctx);
-        return next.run(request).await;
+        return keyed_response(&state, next.run(request).await);
     }
 
     let token = match bearer {
@@ -175,14 +178,39 @@ pub async fn jwt_auth_middleware(
     }
 
     if state.require_content_key
-        && request.uri().path().starts_with("/api/v1/")
+        && needs_content_key(request.uri().path())
         && !ctx.is_authenticated()
     {
         return unauthorized("a content API key is required");
     }
 
     request.extensions_mut().insert(ctx);
-    next.run(request).await
+    keyed_response(&state, next.run(request).await)
+}
+
+/// Paths that `require_content_key` covers. A preview link's signed token is its own
+/// credential, so previews stay open to whoever holds the link.
+fn needs_content_key(path: &str) -> bool {
+    path.starts_with("/api/v1/") && !path.starts_with("/api/v1/preview/")
+}
+
+/// With `require_content_key`, a response to a keyed request must not be stored by a
+/// shared cache and replayed to callers without a key.
+fn keyed_response(state: &AuthMiddlewareState, mut resp: Response) -> Response {
+    if state.require_content_key {
+        let public = resp
+            .headers()
+            .get(axum::http::header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("public"));
+        if public {
+            resp.headers_mut().insert(
+                axum::http::header::CACHE_CONTROL,
+                axum::http::HeaderValue::from_static("private, max-age=60"),
+            );
+        }
+    }
+    resp
 }
 
 #[cfg(test)]
