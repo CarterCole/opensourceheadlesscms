@@ -79,9 +79,11 @@ fn cors_layer(origins: &[String]) -> Option<CorsLayer> {
     Some(base.allow_origin(AllowOrigin::list(parsed)))
 }
 
-/// Strict policy for the admin UI bundle (no inline scripts, no third-party origins).
+/// Strict policy for the admin UI bundle (no inline scripts, no third-party scripts). The only
+/// frames allowed are the two video players that editor embed cards accept.
 const ADMIN_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
 img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' ws: wss:; \
+frame-src https://www.youtube-nocookie.com https://player.vimeo.com; \
 object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
 pub fn build_router(cfg: RouterConfig) -> Router {
