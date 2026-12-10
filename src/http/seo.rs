@@ -133,6 +133,19 @@ async fn published(
     Ok(out)
 }
 
+/// Rendered sitemap and feed parts live five minutes, or until their type changes.
+const PART_TTL: std::time::Duration = std::time::Duration::from_secs(300);
+
+async fn cached_part(state: &RestState, key: &str) -> Option<(String, usize)> {
+    state.cache.get(key).await?.to_json().ok()
+}
+
+async fn store_part(state: &RestState, key: &str, part: &str, n: usize) {
+    if let Ok(v) = crate::core::CachedValue::from_json(&(part, n)) {
+        state.cache.set(key, v, PART_TTL).await;
+    }
+}
+
 fn types_with_urls(config: &CmsConfig) -> Vec<&ContentTypeConfig> {
     let mut types: Vec<_> = config
         .content_types
@@ -192,29 +205,48 @@ pub async fn sitemap_handler(
     );
     let mut count = 0;
     for ct in types {
-        let pattern = ct.seo.url.as_deref().unwrap_or_default();
-        let items = match published(&state, &ctx, &ct.name, SITEMAP_MAX - count).await {
-            Ok(items) => items,
-            Err(s) => return s.into_response(),
-        };
-        for item in items {
-            let Some(url) = item_url(pattern, site, &item) else {
-                continue;
-            };
-            if skip_in_sitemap(&item, &url) {
-                continue;
+        // Each type's part is cached under the type's prefix, so any change to the type
+        // (which invalidates that prefix) rebuilds it.
+        let key = format!("{}:seo:sitemap", ct.name);
+        let (part, n) = match cached_part(&state, &key).await {
+            Some(hit) => hit,
+            None => {
+                let pattern = ct.seo.url.as_deref().unwrap_or_default();
+                let items = match published(&state, &ctx, &ct.name, SITEMAP_MAX).await {
+                    Ok(items) => items,
+                    Err(s) => return s.into_response(),
+                };
+                let mut part = String::new();
+                let mut n = 0usize;
+                for item in items {
+                    let Some(url) = item_url(pattern, site, &item) else {
+                        continue;
+                    };
+                    if skip_in_sitemap(&item, &url) {
+                        continue;
+                    }
+                    let _ = writeln!(
+                        part,
+                        "  <url><loc>{}</loc><lastmod>{}</lastmod></url>",
+                        xml_escape(&url),
+                        item.updated_at.format("%Y-%m-%dT%H:%M:%SZ")
+                    );
+                    n += 1;
+                }
+                store_part(&state, &key, &part, n).await;
+                (part, n)
             }
-            let _ = writeln!(
-                body,
-                "  <url><loc>{}</loc><lastmod>{}</lastmod></url>",
-                xml_escape(&url),
-                item.updated_at.format("%Y-%m-%dT%H:%M:%SZ")
-            );
-            count += 1;
-        }
-        if count >= SITEMAP_MAX {
+        };
+        if count + n > SITEMAP_MAX {
+            // Keep whole <url> lines up to the protocol's limit.
+            for line in part.lines().take(SITEMAP_MAX - count) {
+                body.push_str(line);
+                body.push('\n');
+            }
             break;
         }
+        body.push_str(&part);
+        count += n;
     }
     body.push_str("</urlset>\n");
     xml_response("application/xml; charset=utf-8", body)
@@ -266,6 +298,10 @@ pub async fn rss_handler(
         return StatusCode::NOT_FOUND.into_response();
     };
     let site = config.server.site.url.as_deref();
+    let key = format!("{content_type}:seo:rss");
+    if let Some((body, _)) = cached_part(&state, &key).await {
+        return xml_response("application/rss+xml; charset=utf-8", body);
+    }
     let mut items = match published(&state, &ctx, &content_type, FEED_SCAN_MAX).await {
         Ok(items) => items,
         Err(s) => return s.into_response(),
@@ -343,6 +379,7 @@ pub async fn rss_handler(
         body.push_str("  </item>\n");
     }
     body.push_str("</channel>\n</rss>\n");
+    store_part(&state, &key, &body, items.len()).await;
     xml_response("application/rss+xml; charset=utf-8", body)
 }
 

@@ -114,10 +114,14 @@ pub async fn authenticate_key(
         KeyKind::Admin => {
             // Re-read roles: the owner's current roles cap what the key can do.
             let (current, _) = store.get_auth_state(&user.id).await.ok()?;
-            let roles = key_roles(&scopes)
+            let roles: Vec<String> = key_roles(&scopes)
                 .into_iter()
                 .filter(|r| current.contains(r))
                 .collect();
+            // Every role the key was made for has since been taken away: the key is dead.
+            if roles.is_empty() {
+                return None;
+            }
             Some(KeyIdentity::Admin {
                 user_id: user.id,
                 roles,
@@ -265,9 +269,15 @@ pub async fn create_key_handler(
             scopes
         }
     };
+    // Leave `expires_in_days` out for a key that never expires; 0 is a mistake, not "never".
+    if req.expires_in_days == Some(0) {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "expires_in_days must be at least 1 (leave it out for no expiry)",
+        );
+    }
     let expires_at = req
         .expires_in_days
-        .filter(|d| *d > 0)
         .map(|d| Utc::now() + Duration::days(i64::from(d.min(3650))));
 
     let key = generate_key(req.kind);

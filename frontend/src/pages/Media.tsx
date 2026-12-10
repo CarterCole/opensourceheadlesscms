@@ -48,8 +48,10 @@ export default function Media() {
     setBusy(true)
     try {
       await uploadMedia(file, alt)
-      setPage(1)
-      await load()
+      // The newest upload is on page 1. Changing the page reloads through the effect;
+      // already on page 1, reload here.
+      if (page === 1) await load()
+      else setPage(1)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

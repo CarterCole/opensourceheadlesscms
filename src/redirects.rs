@@ -45,7 +45,8 @@ fn normalise(path: &str) -> &str {
 }
 
 fn check_target(to: &str) -> Result<(), String> {
-    if to.starts_with("//") {
+    // Browsers read `/\host` like `//host`.
+    if to.starts_with("//") || to.starts_with("/\\") {
         return Err("protocol-relative targets (//host) are not allowed".into());
     }
     if to.starts_with('/') {
@@ -56,11 +57,19 @@ fn check_target(to: &str) -> Result<(), String> {
         .or_else(|| to.strip_prefix("http://"))
     {
         let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        if !host.is_empty() && !host.contains('@') {
+        if !host.is_empty() && !host.contains(['@', '\\']) {
             return Ok(());
         }
     }
     Err("`to` must be a site path starting with / or an http(s) URL".into())
+}
+
+/// The host part of an absolute http(s) target.
+fn to_host(to: &str) -> Option<&str> {
+    let rest = to
+        .strip_prefix("https://")
+        .or_else(|| to.strip_prefix("http://"))?;
+    rest.split(['/', '?', '#']).next()
 }
 
 /// Check every rule; on failure, return each bad rule's index and reason.
@@ -90,6 +99,10 @@ pub fn validate(rules: &[Redirect]) -> Result<(), Vec<RuleError>> {
             errors.push(err("`*` may appear once, at the end of `from`"));
         } else if to.contains('*') && !from.ends_with('*') {
             errors.push(err("`*` in `to` needs a `*` at the end of `from`"));
+        } else if to_host(to).is_some_and(|h| h.contains('*')) {
+            errors.push(err(
+                "`*` in an absolute `to` must come after the host, as in https://example.com/*",
+            ));
         } else if let Err(e) = check_target(to) {
             errors.push(err(&e));
         } else if !seen.insert(normalise(from).to_string()) {
@@ -143,6 +156,11 @@ pub fn resolve(rules: &[Redirect], path: &str) -> Option<(String, bool)> {
         })?;
 
     let (mut to, permanent) = hit;
+    // What a wildcard matched comes from the request, so the filled-in target is checked
+    // again: `/old/*` -> `/*` must not turn `/old//evil.com` into `//evil.com`.
+    if check_target(&to).is_err() {
+        return None;
+    }
     if let Some(q) = query {
         if !q.is_empty() && !to.contains('?') {
             to.push('?');
@@ -183,6 +201,17 @@ mod tests {
         assert_eq!(resolve(&rules, "/old?utm=1").unwrap().0, "/new?utm=1");
         assert!(resolve(&rules, "/other").is_none());
         assert!(resolve(&rules, "/blo").is_none());
+    }
+
+    #[test]
+    fn wildcards_cannot_make_an_open_redirect() {
+        let rules = vec![r("/old/*", "/*"), r("/x/*", "https://ex.com/*")];
+        assert_eq!(resolve(&rules, "/old/a").unwrap().0, "/a");
+        assert!(resolve(&rules, "/old//evil.com").is_none());
+        assert!(resolve(&rules, "/old/\\evil.com").is_none());
+        assert_eq!(resolve(&rules, "/x/p").unwrap().0, "https://ex.com/p");
+        // A `*` inside the host could change the host, so it's refused when saved.
+        assert!(validate(&[r("/y/*", "https://ex.com*")]).is_err());
     }
 
     #[test]

@@ -71,6 +71,43 @@ pub struct OrderBy {
 }
 
 impl Filter {
+    /// Let unquoted numbers in equality tests on text fields also match their text form,
+    /// so `slug:2024` finds the slug "2024" (and a number stored in the field still
+    /// matches). Range comparisons stay numeric. Leading zeros or exponents need quotes.
+    pub fn numbers_as_text(&mut self, is_text: &dyn Fn(&str) -> bool) {
+        match self {
+            Filter::And(v) | Filter::Or(v) => v.iter_mut().for_each(|f| f.numbers_as_text(is_text)),
+            Filter::Cmp { field, op, values } if is_text(field) => {
+                let op_now = *op;
+                if !matches!(op_now, Op::Eq | Op::Ne | Op::In | Op::NotIn) {
+                    return;
+                }
+                let texts: Vec<FilterValue> = values
+                    .iter()
+                    .filter_map(|v| match v {
+                        FilterValue::Number(n) => {
+                            Some(FilterValue::Text(if n.fract() == 0.0 && n.abs() < 1e15 {
+                                format!("{}", *n as i64)
+                            } else {
+                                n.to_string()
+                            }))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if texts.is_empty() {
+                    return;
+                }
+                values.extend(texts);
+                *op = match op_now {
+                    Op::Eq | Op::In => Op::In,
+                    _ => Op::NotIn,
+                };
+            }
+            Filter::Cmp { .. } => {}
+        }
+    }
+
     /// Every field name the filter mentions.
     pub fn fields(&self) -> Vec<&str> {
         match self {
@@ -236,6 +273,9 @@ impl Parser<'_> {
             loop {
                 self.skip_ws();
                 vals.push(self.value()?);
+                if vals.len() > MAX_IN {
+                    return self.err("too many list values");
+                }
                 self.skip_ws();
                 match self.peek() {
                     Some(b',') => self.pos += 1,
@@ -244,9 +284,6 @@ impl Parser<'_> {
                         break;
                     }
                     _ => return self.err("expected ',' or ']'"),
-                }
-                if vals.len() > MAX_IN {
-                    return self.err("too many list values");
                 }
             }
             vals
