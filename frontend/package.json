@@ -46,7 +46,7 @@
     "relay-compiler": "^21.0.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.5.3",
-    "vite": "^8.3.8",
+    "vite": "^8.4.2",
     "vite-plugin-relay": "^2.2.1"
   }
 }
