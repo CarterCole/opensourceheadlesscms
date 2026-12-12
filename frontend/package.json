@@ -18,7 +18,7 @@
     "@tiptap/extensions": "^3.35.0",
     "@tiptap/pm": "^3.35.0",
     "@tiptap/react": "^3.35.0",
-    "@tiptap/starter-kit": "^3.35.0",
+    "@tiptap/starter-kit": "^3.35.2",
     "dompurify": "^3.5.1",
     "graphql": "^17.1.0",
     "graphql-ws": "^6.5.0",
