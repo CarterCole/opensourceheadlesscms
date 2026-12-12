@@ -64,7 +64,7 @@ toml = { version = "1.2", features = ["preserve_order"] }
 chrono = { version = "0.4", features = ["serde"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-notify = "6"
+notify = "9"
 
 # HTTP extras
 tower = { version = "0.4" }
