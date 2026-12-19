@@ -52,6 +52,46 @@ function ContentListInner({ type, status }: { type: string; status: string }) {
   const data = useLazyLoadQuery<ContentListQueryType>(ContentListQuery, listVariables)
   const items = data.contentList
 
+  // Short fields get a column of their own; long text is edited, not listed.
+  const columns = (typeDef?.fields ?? [])
+    .filter((f) => !['title', 'name', 'slug'].includes(f.name) && !/markdown|richtext/i.test(f.type))
+    .slice(0, 6)
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null)
+  const valueOf = (item: (typeof items)[number], key: string): unknown => {
+    const fields = (item.fields ?? {}) as Record<string, unknown>
+    if (key === '_title') return fields.title ?? fields.name ?? fields.slug ?? item.id
+    if (key === '_status') return item.status
+    if (key === '_updated') return item.updatedAt
+    return fields[key]
+  }
+  const rows = sort
+    ? [...items].sort((a, b) => {
+        const x = valueOf(a, sort.key)
+        const y = valueOf(b, sort.key)
+        const order =
+          typeof x === 'number' && typeof y === 'number'
+            ? x - y
+            : String(x ?? '').localeCompare(String(y ?? ''), undefined, { numeric: true })
+        return order * sort.dir
+      })
+    : items
+  const header = (key: string, label: string) => (
+    <th
+      key={key}
+      aria-sort={sort?.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
+      className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+    >
+      <button
+        type="button"
+        className="uppercase"
+        onClick={() => setSort({ key, dir: sort?.key === key && sort.dir === 1 ? -1 : 1 })}
+      >
+        {label}
+        {sort?.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
+      </button>
+    </th>
+  )
+
   const [commitDelete, isDeleting] = useMutation<ContentListDeleteMutationType>(DeleteMutation)
 
   const subscriptionConfig = useMemo<GraphQLSubscriptionConfig<ContentListSubscriptionType>>(
@@ -130,18 +170,19 @@ function ContentListInner({ type, status }: { type: string; status: string }) {
       )}
 
       {items.length > 0 && (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs">
+        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-xs">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Title / ID</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Status</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500">Updated</th>
+                {header('_title', 'Title / ID')}
+                {columns.map((f) => header(f.name, f.label && f.label.length < 16 ? f.label : f.name))}
+                {header('_status', 'Status')}
+                {header('_updated', 'Updated')}
                 <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {items.map((item) => {
+              {rows.map((item) => {
                 const fields = (item.fields ?? {}) as Record<string, unknown>
                 return (
                   <tr key={item.id} className="hover:bg-gray-50">
@@ -154,6 +195,15 @@ function ContentListInner({ type, status }: { type: string; status: string }) {
                       </button>
                       <p className="font-mono text-xs text-gray-400">{item.id}</p>
                     </td>
+                    {columns.map((f) => {
+                      const v = fields[f.name]
+                      const text = Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'yes' : '') : String(v ?? '')
+                      return (
+                        <td key={f.name} className="max-w-56 truncate px-4 py-3 text-sm text-gray-600" title={text}>
+                          {text}
+                        </td>
+                      )
+                    })}
                     <td className="px-4 py-3">
                       <StatusBadge status={item.status} />
                     </td>
