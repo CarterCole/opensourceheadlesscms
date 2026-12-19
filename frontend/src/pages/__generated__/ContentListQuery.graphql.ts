@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<dc662d43e13c6a84a8d508a0aaa9a6c8>>
+ * @generated SignedSource<<d5586a43ed9f16a98c5e1179fc71b1df>>
  * @lightSyntaxTransform
  */
 
@@ -40,6 +40,11 @@ v2 = [
   {
     "alias": null,
     "args": [
+      {
+        "kind": "Literal",
+        "name": "perPage",
+        "value": 100
+      },
       {
         "kind": "Variable",
         "name": "status",
@@ -112,16 +117,16 @@ return {
     "selections": (v2/*:: as any*/)
   },
   "params": {
-    "cacheID": "4adff81888cebc43e6e9749cb2a21e15",
+    "cacheID": "31464d06a9a1154007eb437fcb733994",
     "id": null,
     "metadata": {},
     "name": "ContentListQuery",
     "operationKind": "query",
-    "text": "query ContentListQuery(\n  $type: String!\n  $status: String\n) {\n  contentList(type: $type, status: $status) {\n    id\n    status\n    updatedAt\n    fields\n  }\n}\n"
+    "text": "query ContentListQuery(\n  $type: String!\n  $status: String\n) {\n  contentList(type: $type, status: $status, perPage: 100) {\n    id\n    status\n    updatedAt\n    fields\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "ac89eb6a993cfa3dd9bdfbcdc2ecf42b";
+(node as any).hash = "386e6ce8f242a3c1782c4a5eb0473bd9";
 
 export default node;

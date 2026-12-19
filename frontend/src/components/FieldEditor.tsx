@@ -33,6 +33,28 @@ export default function FieldEditor({ field, value, onChange }: Props) {
     return <ImageField label={label} required={field.required} value={value} onChange={onChange} inputClass={inputClass} />
   }
 
+  if (field.list) {
+    return <ListInput label={label} value={value} onChange={onChange} className={inputClass} />
+  }
+
+  if (fieldType === 'markdown') {
+    return (
+      <div>
+        <label className="mb-1 block text-sm font-medium text-gray-700">
+          {label}
+          {field.required && <span className="ml-1 text-red-500">*</span>}
+        </label>
+        <textarea
+          value={typeof value === 'string' ? value : ''}
+          onChange={(e) => onChange(e.target.value)}
+          rows={Math.min(30, Math.max(6, String(value ?? '').split('\n').length + 1))}
+          spellCheck
+          className={`${inputClass} font-mono`}
+        />
+      </div>
+    )
+  }
+
   if (fieldType.includes('bool')) {
     return (
       <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
@@ -170,6 +192,43 @@ function ImageField({
           {error && <p className="text-xs text-red-600">{error}</p>}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** A list of strings, typed comma-separated. Keeps its own draft so a trailing comma survives typing. */
+function ListInput({
+  label,
+  value,
+  onChange,
+  className,
+}: {
+  label: string
+  value: unknown
+  onChange: (val: unknown) => void
+  className: string
+}) {
+  const joined = Array.isArray(value) ? value.join(', ') : ''
+  const [draft, setDraft] = useState<string | null>(null)
+
+  return (
+    <div>
+      <label className="mb-1 block text-sm font-medium text-gray-700">{label} (comma-separated)</label>
+      <input
+        type="text"
+        value={draft ?? joined}
+        onChange={(e) => {
+          setDraft(e.target.value)
+          onChange(
+            e.target.value
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean),
+          )
+        }}
+        onBlur={() => setDraft(null)}
+        className={className}
+      />
     </div>
   )
 }

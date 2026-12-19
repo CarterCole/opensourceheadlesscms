@@ -14,6 +14,8 @@ pub enum StorageBackend {
 pub enum FieldType {
     Text,
     RichText,
+    /// Markdown source, stored and edited verbatim (no HTML conversion).
+    Markdown,
     Slug,
     Number,
     Bool,

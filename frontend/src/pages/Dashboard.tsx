@@ -48,7 +48,7 @@ function ContentTypeCardInner({ typeName, label }: { typeName: string; label: st
                   to={`/content/${typeName}/${item.id}/edit`}
                   className="truncate text-sm text-gray-700 hover:text-brand-700"
                 >
-                  {String(fields.title ?? item.id)}
+                  {String(fields.title ?? fields.name ?? fields.slug ?? item.id)}
                 </Link>
                 <StatusBadge status={item.status} />
               </li>

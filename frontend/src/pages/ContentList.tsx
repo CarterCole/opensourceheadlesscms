@@ -13,7 +13,7 @@ const STATUS_FILTERS = ['all', 'draft', 'in_review', 'approved', 'published', 'a
 
 const ContentListQuery = graphql`
   query ContentListQuery($type: String!, $status: String) {
-    contentList(type: $type, status: $status) {
+    contentList(type: $type, status: $status, perPage: 100) {
       id
       status
       updatedAt
@@ -150,7 +150,7 @@ function ContentListInner({ type, status }: { type: string; status: string }) {
                         onClick={() => navigate(`/content/${type}/${item.id}/edit`)}
                         className="text-sm font-medium text-gray-800 hover:text-brand-700"
                       >
-                        {String(fields.title ?? item.id)}
+                        {String(fields.title ?? fields.name ?? fields.slug ?? item.id)}
                       </button>
                       <p className="font-mono text-xs text-gray-400">{item.id}</p>
                     </td>

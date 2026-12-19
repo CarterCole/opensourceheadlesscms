@@ -794,6 +794,7 @@ fn validate_fields(
             match def.field_type {
                 FieldType::Text
                 | FieldType::RichText
+                | FieldType::Markdown
                 | FieldType::Slug
                 | FieldType::Image
                 | FieldType::Date => matches!(value, CmsFieldValue::Text(_)),

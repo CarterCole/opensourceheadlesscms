@@ -119,6 +119,7 @@ export interface ContentTypeField {
   name: string
   type: string
   required: boolean
+  list?: boolean
   label: string | null
 }
 

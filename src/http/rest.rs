@@ -554,6 +554,7 @@ pub async fn admin_config_handler(Extension(ctx): Extension<SchemaContext>) -> R
                     "name": f.name,
                     "type": format!("{:?}", f.field_type),
                     "required": f.required,
+                    "list": f.list,
                     "label": f.label,
                 })).collect::<Vec<_>>(),
                 "workflow": ct.workflow,
