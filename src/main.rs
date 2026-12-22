@@ -69,15 +69,22 @@ fn generate_password() -> String {
     out
 }
 
+/// The log filter when `RUST_LOG` is unset: info from this crate's own
+/// targets, errors from everything else.
+const DEFAULT_LOG_FILTER: &str = "error,cms_server=info,opensourceheadlesscms=info";
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     if std::env::args().any(|a| a == "--print-schema") {
         return print_schema().await;
     }
 
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env().add_directive("cms=info".parse()?))
-        .init();
+    // Targets are module paths, so this crate logs under `cms_server` (the
+    // binary) and `opensourceheadlesscms::…` (the library, where the HTTP and
+    // storage code lives). `RUST_LOG`, when set, replaces this default.
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_LOG_FILTER));
+    tracing_subscriber::fmt().with_env_filter(filter).init();
 
     let config_path = std::env::var("CMS_CONFIG_PATH").unwrap_or_else(|_| "cms.toml".to_string());
 

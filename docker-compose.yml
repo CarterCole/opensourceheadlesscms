@@ -11,7 +11,7 @@ services:
       - "${CMS_BIND:-127.0.0.1}:8080:8080"
     environment:
       CMS_CONFIG_PATH: /app/cms.toml
-      RUST_LOG: cms=info,tower_http=debug
+      RUST_LOG: error,cms_server=info,opensourceheadlesscms=info,tower_http=debug
     volumes:
       - cms_data:/app/data            # SQLite file + media
       - ./cms.example.toml:/app/cms.toml:ro
@@ -43,7 +43,7 @@ services:
       - "${CMS_BIND:-127.0.0.1}:8080:8080"
     environment:
       CMS_CONFIG_PATH: /app/cms.toml
-      RUST_LOG: cms=info,tower_http=debug
+      RUST_LOG: error,cms_server=info,opensourceheadlesscms=info,tower_http=debug
       CMS_JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET, e.g. openssl rand -hex 32}
       CMS_DATABASE_URL: postgres://${POSTGRES_USER:-cms}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cms}
     volumes:

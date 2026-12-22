@@ -58,7 +58,7 @@ USER cms
 
 # Default config location; mount or override via CMS_CONFIG_PATH
 ENV CMS_CONFIG_PATH=/app/cms.toml
-ENV RUST_LOG=cms=info
+ENV RUST_LOG=error,cms_server=info,opensourceheadlesscms=info
 
 EXPOSE 8080
 
