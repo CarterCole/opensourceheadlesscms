@@ -337,6 +337,24 @@ pub struct MediaConfig {
     pub local_dir: String,
     pub s3_bucket: Option<String>,
     pub s3_region: Option<String>,
+    /// Endpoint of an S3-compatible service (MinIO, R2, ...). Unset means AWS S3.
+    #[serde(default)]
+    pub s3_endpoint: Option<String>,
+    /// Cloudflare account id; with `storage = "r2"` this fills in the R2 endpoint.
+    #[serde(default)]
+    pub r2_account_id: Option<String>,
+    /// Access key; prefer the `CMS_S3_ACCESS_KEY_ID` environment variable.
+    #[serde(default)]
+    pub s3_access_key_id: Option<String>,
+    /// Secret key; prefer the `CMS_S3_SECRET_ACCESS_KEY` environment variable.
+    #[serde(default)]
+    pub s3_secret_access_key: Option<String>,
+    /// Folder inside the bucket that uploads go under.
+    #[serde(default)]
+    pub s3_prefix: String,
+    /// Address AWS buckets as `s3.<region>.amazonaws.com/<bucket>` instead of `<bucket>.s3...`.
+    #[serde(default)]
+    pub s3_path_style: bool,
     /// URL prefix uploads are served under (`local` storage serves them at `/media`).
     /// Set it to a CDN origin that fronts `local_dir` if you have one.
     #[serde(default = "default_media_public_url")]
@@ -356,6 +374,12 @@ impl Default for MediaConfig {
             local_dir: default_media_dir(),
             s3_bucket: None,
             s3_region: None,
+            s3_endpoint: None,
+            r2_account_id: None,
+            s3_access_key_id: None,
+            s3_secret_access_key: None,
+            s3_prefix: String::new(),
+            s3_path_style: false,
             public_url: default_media_public_url(),
             max_upload_mb: default_max_upload_mb(),
             image_sizes: default_image_sizes(),

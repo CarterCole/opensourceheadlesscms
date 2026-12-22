@@ -176,7 +176,17 @@ SVG and anything else are refused, because SVG can carry script. Files are serve
 `sandbox` Content-Security-Policy and a year-long immutable cache. If your site runs on another origin than the CMS, set
 `[media] public_url` to an absolute URL (such as `https://cms.example.com/media`), so stored image
 URLs work there too. Set the limits under
-`[media]` in the config; S3 and R2 storage are not wired up yet.
+`[media]` in the config.
+
+### S3, R2 and other S3-compatible storage
+
+Set `[media] storage = "s3"` (AWS S3, MinIO, ...) or `"r2"` (Cloudflare R2) to keep uploads in a
+bucket instead of on disk. Provide `s3_bucket`, credentials in `CMS_S3_ACCESS_KEY_ID` and
+`CMS_S3_SECRET_ACCESS_KEY`, and `public_url`, the address browsers load files from (an
+`r2.dev` or custom domain, or a CDN; the bucket must be publicly readable). R2 also needs
+`r2_account_id`; other services set `s3_endpoint`. `s3_prefix` puts uploads in a folder of the
+bucket. Existing files on local disk are not copied across: move them with your S3 tool and keep
+their paths.
 
 ## Editor cards and snippets
 
