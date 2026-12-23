@@ -1,6 +1,6 @@
 //! Media library API: `POST /api/admin/media` (multipart upload), `GET /api/admin/media`,
 //! `DELETE /api/admin/media/{id}`. Needs the `media` RBAC resource. Files are served from
-//! `/media/...` when `[media] storage = "local"`.
+//! `/media/...` when `[media] storage = "local"`; with `s3` or `r2` they live in the bucket.
 use axum::{
     extract::{Extension, Multipart, Path, Query, State},
     http::{header, HeaderValue, StatusCode},
@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::core::{Action, CmsError, Pagination};
 use crate::http::rest::RestState;
-use crate::media::{delete_files, store_upload, LocalStore};
+use crate::media::{delete_files, store_upload, MediaStore};
 use crate::schema::SchemaContext;
 
 pub const MEDIA_RESOURCE: &str = "media";
@@ -33,15 +33,14 @@ fn check(ctx: &SchemaContext, action: Action) -> Result<(), Box<Response>> {
     Ok(())
 }
 
-fn local_store(ctx: &SchemaContext) -> Result<LocalStore, Box<Response>> {
-    let cfg = &ctx.config().server.media;
-    if cfg.storage != "local" {
-        return Err(Box::new(error(
-            StatusCode::NOT_IMPLEMENTED,
-            "only [media] storage = \"local\" is supported so far",
-        )));
-    }
-    Ok(LocalStore::new(cfg))
+fn media_store(ctx: &SchemaContext) -> Result<MediaStore, Box<Response>> {
+    MediaStore::from_config(&ctx.config().server.media).map_err(|e| {
+        tracing::error!("media storage misconfigured: {e}");
+        Box::new(error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "media storage is not configured correctly; see the server log",
+        ))
+    })
 }
 
 fn no_store(mut resp: Response) -> Response {
@@ -64,7 +63,7 @@ pub async fn upload_media_handler(
     if let Err(r) = check(&ctx, Action::Create) {
         return *r;
     }
-    let store = match local_store(&ctx) {
+    let store = match media_store(&ctx) {
         Ok(s) => s,
         Err(r) => return *r,
     };
@@ -161,7 +160,7 @@ pub async fn delete_media_handler(
     if let Err(r) = check(&ctx, Action::Delete) {
         return *r;
     }
-    let store = match local_store(&ctx) {
+    let store = match media_store(&ctx) {
         Ok(s) => s,
         Err(r) => return *r,
     };

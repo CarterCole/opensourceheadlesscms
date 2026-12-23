@@ -4,6 +4,8 @@
 //! `<yyyy>/<mm>/<id>-<safe name>.<ext>`, and, for JPEG, PNG and WebP images, resized to
 //! each configured width smaller than the original (`<stem>-w<width>.<ext>`). SVG and other
 //! scriptable formats are refused: uploads are served from the API's own origin.
+mod s3;
+
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Component, Path, PathBuf};
@@ -162,6 +164,67 @@ impl LocalStore {
     }
 }
 
+/// Where uploads go: the local disk or an S3-compatible bucket (S3, R2, MinIO, ...).
+pub enum MediaStore {
+    Local(LocalStore),
+    S3(s3::S3Store),
+}
+
+impl MediaStore {
+    /// Build the store `[media] storage` asks for.
+    pub fn from_config(cfg: &MediaConfig) -> Result<Self, CmsError> {
+        match cfg.storage.as_str() {
+            "local" => Ok(Self::Local(LocalStore::new(cfg))),
+            "s3" | "r2" => Ok(Self::S3(s3::S3Store::new(cfg)?)),
+            other => Err(CmsError::Validation(format!(
+                "[media] storage must be \"local\", \"s3\" or \"r2\", not {other:?}"
+            ))),
+        }
+    }
+
+    pub fn url(&self, key: &str) -> String {
+        match self {
+            Self::Local(s) => s.url(key),
+            Self::S3(s) => s.url(key),
+        }
+    }
+
+    fn key_from_url(&self, url: &str) -> Option<String> {
+        match self {
+            Self::Local(s) => url
+                .strip_prefix(&format!("{}/", s.public_url))
+                .map(str::to_string),
+            Self::S3(s) => s.key_from_url(url),
+        }
+    }
+
+    pub async fn put(&self, key: &str, bytes: &[u8]) -> Result<(), CmsError> {
+        match self {
+            Self::Local(s) => s.put(key, bytes).await,
+            Self::S3(s) => s.put(key, bytes, mime_for_key(key)).await,
+        }
+    }
+
+    pub async fn delete(&self, key: &str) {
+        match self {
+            Self::Local(s) => s.delete(key).await,
+            Self::S3(s) => s.delete(key).await,
+        }
+    }
+}
+
+fn mime_for_key(key: &str) -> &'static str {
+    match key.rsplit('.').next() {
+        Some("jpg") => Kind::Jpeg.mime(),
+        Some("png") => Kind::Png.mime(),
+        Some("gif") => Kind::Gif.mime(),
+        Some("webp") => Kind::Webp.mime(),
+        Some("avif") => Kind::Avif.mime(),
+        Some("pdf") => Kind::Pdf.mime(),
+        _ => "application/octet-stream",
+    }
+}
+
 /// Result of decoding and resizing an image.
 struct Processed {
     width: u32,
@@ -217,7 +280,7 @@ fn variant_ext(kind: Kind, bytes: &[u8]) -> &'static str {
 
 /// Store an upload and its variants; returns the record to save (not yet saved).
 pub async fn store_upload(
-    store: &LocalStore,
+    store: &MediaStore,
     cfg: &MediaConfig,
     original_name: &str,
     bytes: Vec<u8>,
@@ -282,12 +345,11 @@ pub async fn store_upload(
 }
 
 /// Remove an item's original and variants from storage.
-pub async fn delete_files(store: &LocalStore, item: &MediaItem) {
+pub async fn delete_files(store: &MediaStore, item: &MediaItem) {
     store.delete(&item.path).await;
-    let prefix = format!("{}/", store.public_url);
     for url in item.sizes.values() {
-        if let Some(key) = url.strip_prefix(&prefix) {
-            store.delete(key).await;
+        if let Some(key) = store.key_from_url(url) {
+            store.delete(&key).await;
         }
     }
 }
